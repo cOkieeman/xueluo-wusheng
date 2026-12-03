@@ -663,11 +663,15 @@
 .mobile-play-root {
   position: absolute;
   inset: 0;
+  overflow: hidden;
 }
 
 .mobile-stage-backdrop {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--mobile-stable-vh, 100%);
   z-index: 1;
 }
 
@@ -852,6 +856,75 @@
   display: flex;
   flex-direction: column;
   background: var(--bg-paper);
+  padding-bottom: var(--keyboard-height);
+}
+
+/* Adaptive soft-keyboard mode: keep character's face unobstructed & latest dialogue anchored above input */
+:root[data-keyboard-open='true'] .mobile-topbar.is-floating {
+  min-height: 40px;
+  padding: calc(4px + var(--safe-top)) 10px 4px 14px;
+}
+
+:root[data-keyboard-open='true'] .mobile-topbar.is-floating .mobile-scene-sub {
+  display: none;
+}
+
+:root[data-keyboard-open='true'] .mobile-immersive-dock.is-overlay {
+  height: clamp(162px, 42%, 212px);
+  max-height: calc(100% - 140px - var(--keyboard-height));
+  background: linear-gradient(
+    to bottom,
+    rgba(13, 22, 17, 0) 0%,
+    rgba(13, 22, 17, 0.78) 12%,
+    rgba(13, 22, 17, 0.92) 34%,
+    rgba(12, 20, 16, 0.97) 100%
+  );
+}
+
+:root[data-keyboard-open='true'] .mobile-immersive-dock.is-overlay .mobile-veil-head {
+  display: none;
+}
+
+:root[data-keyboard-open='true'] .mobile-immersive-dock.is-overlay .mobile-reader-slot {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 10px, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 10px, #000 100%);
+}
+
+:root[data-keyboard-open='true'] .mobile-immersive-dock.is-overlay .reader-viewport {
+  padding-top: 10px;
+  padding-bottom: 4px;
+}
+
+:root[data-keyboard-open='true'] .mobile-immersive-dock.is-overlay .mobile-play-bar {
+  padding: 4px 10px 6px;
+}
+
+/* While actively typing, hide redundant prompt chips / question banner (input placeholder already indicates asker)
+   so the reader slot keeps 3-4 crisp lines of latest dialogue directly above the composer */
+:root[data-keyboard-open='true'] .mobile-immersive-dock.is-overlay .mobile-bar-notice.is-question,
+:root[data-keyboard-open='true'] .mobile-immersive-dock.is-overlay .mobile-quick-strip {
+  display: none;
+}
+
+/* When typing inside an inline dice slip or turn-rewrite textarea inside the reader, give the reader priority */
+:root[data-keyboard-open='true']
+  .mobile-immersive-dock.is-overlay:has(.mobile-reader-slot :focus-within) {
+  height: clamp(210px, 56%, 290px);
+  max-height: calc(100% - 88px - var(--keyboard-height));
+}
+
+:root[data-keyboard-open='true']
+  .mobile-immersive-dock.is-overlay:has(.mobile-reader-slot :focus-within)
+  .mobile-play-bar {
+  display: none;
+}
+
+:root[data-keyboard-open='true'] .mobile-immersive-dock.is-expanded-history .mobile-history-bar {
+  padding: 5px 12px;
+}
+
+:root[data-keyboard-open='true'] .title-screen {
+  padding-bottom: 120px;
 }
 
 /* Mobile Slide-over Navigation Drawer */

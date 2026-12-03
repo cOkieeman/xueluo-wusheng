@@ -17,6 +17,7 @@ interface CapacitorKeyboardPluginLike {
     ev: 'keyboardWillHide' | 'keyboardDidHide',
     cb: () => void
   ): Promise<{ remove: () => Promise<void> }>;
+  hide?: () => Promise<void>;
 }
 
 let cachedAppPlugin: CapacitorAppPluginLike | null = null;
@@ -73,43 +74,219 @@ export function getPlatformInfo(): PlatformInfo {
   };
 }
 
+export interface KeyboardState {
+  open: boolean;
+  /** Extra CSS bottom offset ONLY when the layout viewport did not shrink natively (0 under Android adjustResize). */
+  overlayInsetPx: number;
+  /** Estimated soft-keyboard height in CSS px. */
+  estimatedHeightPx: number;
+}
+
+export function isEditableElementFocused(): boolean {
+  const el = document.activeElement as HTMLElement | null;
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || el.isContentEditable;
+}
+
+export function dismissKeyboard(): void {
+  const active = document.activeElement as HTMLElement | null;
+  if (
+    active &&
+    (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable)
+  ) {
+    active.blur();
+  }
+  const kbPlugin = getKeyboardPlugin();
+  if (kbPlugin?.hide) {
+    void kbPlugin.hide().catch(() => undefined);
+  }
+}
+
 /**
- * Tracks mobile soft keyboard height cleanly across Android WebView (visualViewport)
- * and Capacitor Keyboard plugin (when installed in native shell).
+ * Unified mobile soft-keyboard & stable-viewport controller:
+ * 1. Maintains `--mobile-stable-vh` (full non-keyboard viewport height) so the full-bleed
+ *    character stage NEVER squashes or shrinks when Android `adjustResize` shrinks the WebView.
+ * 2. Prevents double-lift: when Android natively resizes `window.innerHeight`, `--keyboard-height`
+ *    stays `0px`; only falls back to positive `--keyboard-height` on browsers/OEMs where layout
+ *    viewport did NOT shrink.
+ * 3. Sets `data-keyboard-open="true"|"false"` on `<html>` so Play/Settings/Archive adapt smoothly.
+ * 4. Auto-centers focused inputs inside scrollable forms/reader after the keyboard settles.
  */
-export function subscribeKeyboardHeight(onChange: (heightPx: number) => void): () => void {
-  const applyHeight = (px: number) => {
-    const clamped = Math.max(0, Math.round(px));
-    document.documentElement.style.setProperty('--keyboard-height', `${clamped}px`);
-    onChange(clamped);
+export function subscribeKeyboardState(onChange: (state: KeyboardState) => void): () => void {
+  let lastWidth = window.innerWidth;
+  let stableHeight = window.innerHeight;
+  let nativeKbOpen = false;
+  let nativeKbDidShow = false;
+  let nativeKbHeight = 0;
+  let nonKbShrinkTimer: number | null = null;
+  let scrollFocusTimer: number | null = null;
+  const followUpTimers: number[] = [];
+
+  const setStableVh = (heightPx: number) => {
+    stableHeight = Math.max(320, Math.round(heightPx));
+    document.documentElement.style.setProperty('--mobile-stable-vh', `${stableHeight}px`);
+  };
+  setStableVh(window.innerHeight);
+
+  const clearNonKbTimer = () => {
+    if (nonKbShrinkTimer !== null) {
+      window.clearTimeout(nonKbShrinkTimer);
+      nonKbShrinkTimer = null;
+    }
+  };
+
+  let lastSig = '';
+  const recompute = () => {
+    if (Math.abs(window.innerWidth - lastWidth) > 24) {
+      lastWidth = window.innerWidth;
+      clearNonKbTimer();
+      setStableVh(window.innerHeight);
+    } else if (window.innerHeight > stableHeight) {
+      clearNonKbTimer();
+      setStableVh(window.innerHeight);
+    }
+
+    const layoutShrink = Math.max(0, stableHeight - window.innerHeight);
+    const vv = window.visualViewport;
+    const visualOverlap = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+    const editableActive = isEditableElementFocused();
+
+    const open = nativeKbOpen || visualOverlap > 110 || (layoutShrink > 110 && editableActive);
+
+    if (!open && layoutShrink > 110) {
+      if (nonKbShrinkTimer === null) {
+        nonKbShrinkTimer = window.setTimeout(() => {
+          nonKbShrinkTimer = null;
+          if (!nativeKbOpen && !isEditableElementFocused()) {
+            setStableVh(window.innerHeight);
+            recompute();
+          }
+        }, 360);
+      }
+    } else {
+      clearNonKbTimer();
+    }
+
+    // Zero double-lift: if Android adjustResize already shrunk window.innerHeight, overlay inset stays 0.
+    let overlayInsetPx = 0;
+    if (open) {
+      if (layoutShrink >= 90) {
+        overlayInsetPx = 0;
+      } else if (visualOverlap > 100) {
+        overlayInsetPx = Math.round(visualOverlap);
+      } else if (nativeKbOpen && nativeKbDidShow && nativeKbHeight > 100) {
+        overlayInsetPx = Math.round(nativeKbHeight);
+      }
+    }
+
+    const estimatedHeightPx = open
+      ? Math.round(Math.max(layoutShrink, visualOverlap, nativeKbHeight))
+      : 0;
+
+    document.documentElement.style.setProperty('--keyboard-height', `${overlayInsetPx}px`);
+    document.documentElement.setAttribute('data-keyboard-open', open ? 'true' : 'false');
+
+    const sig = `${open ? 1 : 0}:${overlayInsetPx}:${estimatedHeightPx}`;
+    if (sig !== lastSig) {
+      lastSig = sig;
+      onChange({ open, overlayInsetPx, estimatedHeightPx });
+    }
+  };
+
+  const scheduleFollowUpRecompute = () => {
+    followUpTimers.push(window.setTimeout(recompute, 90));
+    followUpTimers.push(window.setTimeout(recompute, 260));
+  };
+
+  const onFocusIn = (e: FocusEvent) => {
+    recompute();
+    scheduleFollowUpRecompute();
+
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+    const tag = target.tagName;
+    if (tag !== 'INPUT' && tag !== 'TEXTAREA' && !target.isContentEditable) return;
+    // Bottom Play composer bar is already anchored right above the keyboard
+    if (target.classList.contains('mobile-bar-input')) return;
+
+    if (scrollFocusTimer !== null) {
+      window.clearTimeout(scrollFocusTimer);
+    }
+    scrollFocusTimer = window.setTimeout(() => {
+      scrollFocusTimer = null;
+      if (
+        document.activeElement === target &&
+        target.closest('.page-scroll-shell, .title-screen, .reader-viewport')
+      ) {
+        target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+    }, 260);
+  };
+
+  const onFocusOut = () => {
+    followUpTimers.push(window.setTimeout(recompute, 140));
   };
 
   const vv = window.visualViewport;
-  const onViewportResize = () => {
-    if (!vv) return;
-    const delta = window.innerHeight - vv.height - vv.offsetTop;
-    applyHeight(delta > 110 ? delta : 0);
-  };
-
+  window.addEventListener('resize', recompute);
   if (vv) {
-    vv.addEventListener('resize', onViewportResize);
-    vv.addEventListener('scroll', onViewportResize);
+    vv.addEventListener('resize', recompute);
+    vv.addEventListener('scroll', recompute);
   }
+  document.addEventListener('focusin', onFocusIn);
+  document.addEventListener('focusout', onFocusOut);
 
-  // Also subscribe to native Capacitor Keyboard plugin when running in Android APK
   let disposed = false;
   const nativeHandles: Array<() => Promise<void>> = [];
   const kbPlugin = getKeyboardPlugin();
   if (kbPlugin) {
     void kbPlugin
-      .addListener('keyboardWillShow', (info) => applyHeight(info?.keyboardHeight ?? 0))
+      .addListener('keyboardWillShow', (info) => {
+        nativeKbOpen = true;
+        nativeKbDidShow = false;
+        nativeKbHeight = Math.max(0, Math.round(info?.keyboardHeight ?? 0));
+        recompute();
+      })
       .then((h) => {
         if (disposed) void h.remove();
         else nativeHandles.push(h.remove);
       })
       .catch(() => undefined);
+
     void kbPlugin
-      .addListener('keyboardWillHide', () => applyHeight(0))
+      .addListener('keyboardDidShow', (info) => {
+        nativeKbOpen = true;
+        nativeKbDidShow = true;
+        nativeKbHeight = Math.max(nativeKbHeight, Math.round(info?.keyboardHeight ?? 0));
+        recompute();
+      })
+      .then((h) => {
+        if (disposed) void h.remove();
+        else nativeHandles.push(h.remove);
+      })
+      .catch(() => undefined);
+
+    void kbPlugin
+      .addListener('keyboardWillHide', () => {
+        nativeKbOpen = false;
+        nativeKbDidShow = false;
+        nativeKbHeight = 0;
+        recompute();
+      })
+      .then((h) => {
+        if (disposed) void h.remove();
+        else nativeHandles.push(h.remove);
+      })
+      .catch(() => undefined);
+
+    void kbPlugin
+      .addListener('keyboardDidHide', () => {
+        nativeKbOpen = false;
+        nativeKbDidShow = false;
+        nativeKbHeight = 0;
+        recompute();
+      })
       .then((h) => {
         if (disposed) void h.remove();
         else nativeHandles.push(h.remove);
@@ -117,16 +294,30 @@ export function subscribeKeyboardHeight(onChange: (heightPx: number) => void): (
       .catch(() => undefined);
   }
 
+  recompute();
+
   return () => {
     disposed = true;
-    if (vv) {
-      vv.removeEventListener('resize', onViewportResize);
-      vv.removeEventListener('scroll', onViewportResize);
+    clearNonKbTimer();
+    if (scrollFocusTimer !== null) {
+      window.clearTimeout(scrollFocusTimer);
     }
+    for (const id of followUpTimers) {
+      window.clearTimeout(id);
+    }
+    window.removeEventListener('resize', recompute);
+    if (vv) {
+      vv.removeEventListener('resize', recompute);
+      vv.removeEventListener('scroll', recompute);
+    }
+    document.removeEventListener('focusin', onFocusIn);
+    document.removeEventListener('focusout', onFocusOut);
     for (const rem of nativeHandles) {
       void rem().catch(() => undefined);
     }
-    applyHeight(0);
+    document.documentElement.style.setProperty('--keyboard-height', '0px');
+    document.documentElement.setAttribute('data-keyboard-open', 'false');
+    document.documentElement.style.removeProperty('--mobile-stable-vh');
   };
 }
 

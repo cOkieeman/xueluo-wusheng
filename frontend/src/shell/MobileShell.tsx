@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   IconArchive,
   IconBookOpen,
@@ -15,7 +15,12 @@ import {
   IconUserNote
 } from '../design/icons';
 import { HistoryArchiveView } from '../history/HistoryArchiveView';
-import { subscribeAndroidBackButton, subscribeKeyboardHeight } from '../platform/bridge';
+import {
+  dismissKeyboard,
+  isEditableElementFocused,
+  subscribeAndroidBackButton,
+  subscribeKeyboardState
+} from '../platform/bridge';
 import { MobilePlayBar } from '../play/MobilePlayBar';
 import { StatusDrawer } from '../play/StatusDrawer';
 import { AudioBar } from '../presentation/AudioBar';
@@ -45,11 +50,23 @@ export function MobileShell({ session }: MobileShellProps) {
   const [historyExpanded, setHistoryExpanded] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const lastKbClosedAtRef = useRef(0);
 
-  // Track Android soft keyboard height smoothly via --keyboard-height CSS var.
-  // Never permanently forces full-screen reading; closing keyboard restores portrait naturally!
+  // Track Android soft keyboard state + stable portrait viewport height.
+  // Never double-lifts under Android adjustResize and never squashes the full-bleed portrait!
   useEffect(() => {
-    return subscribeKeyboardHeight(() => undefined);
+    let wasOpen = false;
+    return subscribeKeyboardState((kb) => {
+      if (wasOpen && !kb.open) {
+        lastKbClosedAtRef.current = Date.now();
+      }
+      wasOpen = kb.open;
+      setKeyboardOpen(kb.open);
+      if (kb.open) {
+        setHideUi(false);
+      }
+    });
   }, []);
 
   // Reset transient overlays cleanly when leaving Play screen
@@ -174,6 +191,13 @@ export function MobileShell({ session }: MobileShellProps) {
               mode="mobile-immersive"
               reducedMotion={prefs.reducedMotion || !isPlay}
               onStageClick={() => {
+                // Tapping upper portrait while typing dismisses the soft keyboard first,
+                // instead of accidentally hiding the UI into Clean Gaze.
+                const recentlyClosedKb = Date.now() - lastKbClosedAtRef.current < 420;
+                if (keyboardOpen || isEditableElementFocused() || recentlyClosedKb) {
+                  dismissKeyboard();
+                  return;
+                }
                 if (hideUi) {
                   setHideUi(false);
                 } else if (!historyExpanded) {

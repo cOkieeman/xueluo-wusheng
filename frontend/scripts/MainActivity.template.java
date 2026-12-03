@@ -31,7 +31,9 @@ public class MainActivity extends BridgeActivity {
             insetsController.setAppearanceLightNavigationBars(false);
         }
 
-        // Guard against Android 15 (API 35+) / OEM forced edge-to-edge overlapping status bar or nav bar
+        // Guard against Android 15 (API 35+) / OEM forced edge-to-edge overlapping status bar, nav bar, or IME keyboard.
+        // On API <= 34 where DecorView already consumes systemBars + IME under adjustResize, incoming insets are 0 (zero double-padding).
+        // On API 35+ forced edge-to-edge, incoming bars + IME are non-zero and padded cleanly in one place.
         View rootView = findViewById(android.R.id.content);
         if (rootView != null) {
             rootView.setBackgroundColor(inkPine);
@@ -39,8 +41,10 @@ public class MainActivity extends BridgeActivity {
                 Insets bars = insets.getInsets(
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
                 );
-                v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-                return insets;
+                Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+                int bottom = Math.max(bars.bottom, ime.bottom);
+                v.setPadding(bars.left, bars.top, bars.right, bottom);
+                return insets.inset(bars.left, bars.top, bars.right, bottom);
             });
             ViewCompat.requestApplyInsets(rootView);
         }

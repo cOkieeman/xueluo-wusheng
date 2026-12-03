@@ -87,6 +87,7 @@ export function NovelReader({
   const savedScrollTopRef = useRef(0);
   const wasAtBottomRef = useRef(true);
   const lastScrollTopRef = useRef(0);
+  const prevClientHeightRef = useRef(0);
   const wasVisibleRef = useRef(isVisible);
   const initializedRouteRef = useRef<string | null>(null);
   const prevTailSigRef = useRef<string>('');
@@ -213,6 +214,7 @@ export function NovelReader({
 
       savedScrollTopRef.current = el.scrollTop;
       lastScrollTopRef.current = el.scrollTop;
+      prevClientHeightRef.current = el.clientHeight;
       const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
       wasAtBottomRef.current = dist <= 24;
       setIsReadingHistory(dist > 140);
@@ -228,6 +230,7 @@ export function NovelReader({
       el.scrollTop = wasAtBottomRef.current ? el.scrollHeight : savedScrollTopRef.current;
       savedScrollTopRef.current = el.scrollTop;
       lastScrollTopRef.current = el.scrollTop;
+      prevClientHeightRef.current = el.clientHeight;
       prevTailSigRef.current = tailSig;
       const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
       wasAtBottomRef.current = dist <= 24;
@@ -258,6 +261,32 @@ export function NovelReader({
       }, 360);
     }
   }, [tailSig, isVisible, isReadingHistory, routeKey]);
+
+  // 3. Keep the latest dialogue pinned when the reader viewport resizes (e.g. Android soft keyboard open/close,
+  // composer growing 1->3 lines, or expanding/collapsing history sheet) if the player was already at the bottom.
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    prevClientHeightRef.current = el.clientHeight;
+    const ro = new ResizeObserver(() => {
+      const nextH = el.clientHeight;
+      const prevH = prevClientHeightRef.current;
+      if (nextH <= 0 || nextH === prevH) return;
+      prevClientHeightRef.current = nextH;
+      if (isVisible && wasAtBottomRef.current) {
+        programmaticScrollRef.current = true;
+        el.scrollTop = el.scrollHeight;
+        savedScrollTopRef.current = el.scrollTop;
+        lastScrollTopRef.current = el.scrollTop;
+        setIsReadingHistory(false);
+        window.requestAnimationFrame(() => {
+          programmaticScrollRef.current = false;
+        });
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [isVisible]);
 
   useEffect(() => {
     return () => {
@@ -297,6 +326,24 @@ export function NovelReader({
   const handleScroll = () => {
     const el = viewportRef.current;
     if (!el || !isVisible) return;
+
+    // Guard against container-resize scroll events (e.g. soft keyboard shrinking the reader)
+    // falsely marking the player as scrolled up into history.
+    if (prevClientHeightRef.current > 0 && el.clientHeight !== prevClientHeightRef.current) {
+      prevClientHeightRef.current = el.clientHeight;
+      if (wasAtBottomRef.current) {
+        programmaticScrollRef.current = true;
+        el.scrollTop = el.scrollHeight;
+        savedScrollTopRef.current = el.scrollTop;
+        lastScrollTopRef.current = el.scrollTop;
+        setIsReadingHistory(false);
+        window.requestAnimationFrame(() => {
+          programmaticScrollRef.current = false;
+        });
+        return;
+      }
+    }
+
     savedScrollTopRef.current = el.scrollTop;
     const distanceToBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     wasAtBottomRef.current = distanceToBottom <= 24;

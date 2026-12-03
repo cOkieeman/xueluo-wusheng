@@ -5,6 +5,35 @@
 
 ---
 
+## [2026-12-03 23:08–23:25] `v0.2.3` 安卓软键盘全场景原生适配（防双倍顶起 / 防立绘压缩 / 防遮脸 / 全页防遮挡）
+
+### 原生层修复（`MainActivity.template.java`、`AndroidManifest.xml`、`capacitor.config.ts`、`sync-android-version.mjs`、`index.html`）
+- **统一原生缩放源、根除双倍顶起**：
+  - 将 `capacitor.config.ts` 中 `Keyboard.resizeOnFullScreen` 改为 `false`（关闭 `@capacitor/keyboard` 旧式 `getWindowVisibleDisplayFrame()` 硬改容器高度的竞态逻辑），同时在 `AndroidManifest.xml` 显式声明 `android:windowSoftInputMode="adjustResize"`（并写入 `sync-android-version.mjs` 防重建丢失），在 `index.html` viewport meta 增加 `interactive-widget=resizes-content`。
+  - 在 `MainActivity.template.java` 的 `ViewCompat.setOnApplyWindowInsetsListener` 中纳入 `WindowInsetsCompat.Type.ime()`（`Math.max(bars.bottom, ime.bottom)` 并返回 `insets.inset(...)`）：Android 10–14 由 `DecorView` 消费时自动 0 重复留白；Android 15+ / 强制 edge-to-edge 机型自动接管 IME 底部避让，全版本无双倍顶起、无底栏错位。
+
+### 前端键盘状态与稳定戏台引擎（`bridge.ts`、`MobileShell.tsx`、`MobilePlayBar.tsx`、`NovelReader.tsx`、`tokens.css`、`shell.css`、`play.css`）
+- **立绘绝不随键盘压缩变形（`--mobile-stable-vh`）**：在 `bridge.ts` 新增 `subscribeKeyboardState()`，锁定非键盘态全屏高度写入 `--mobile-stable-vh`，`.mobile-stage-backdrop` 固定锚定该高度并在 `.mobile-play-root` 裁剪；弹出软键盘时林翩翩保持原比例（`730px`）一像素不缩放、不跳动。
+- **零双倍顶起自愈机制**：当系统 `adjustResize` 已缩减 `window.innerHeight` 时，`--keyboard-height` 严格保持 `0px`；仅在极少数未缩放布局视口的移动端浏览器或异常 ROM 上自动回退补偿，彻底杜绝底栏飞到半空。
+- **「行记」打字态柔雾自动让位 + 最新对话贴底跟随**：
+  - 键盘弹起（`data-keyboard-open="true"`）时自动微缩顶栏、隐藏「展卷」/ 重复问答提示与开发快捷词条，柔雾文字区收紧至 `clamp(162px, 42%, 212px)`，上方完整保留林翩翩头饰、面部、团扇与双肩，输入框上方稳留 3–4 行最新对白。
+  - 在 `NovelReader.tsx` 加入 `ResizeObserver` 与 `prevClientHeightRef` 保护：视口被键盘压缩或输入框增高时，只要玩家原本在最新段尾，正文自动贴底跟随，绝不把林翩翩刚说的话挤出屏幕外。
+  - 若玩家聚焦阅读区内的手动掷骰或行内改写框（`:has(.mobile-reader-slot :focus-within)`），自动扩大阅读区并暂隐底栏。
+- **符合手机直觉的键盘收起手势**：
+  - 键盘打开时轻点上方立绘/背景优先收起键盘（含 `420ms` 防抖防误触），不再误切「隐文赏画」；点「发送」或回车提交后同步自动收起键盘（按钮加 `onMouseDown preventDefault` 防首触失焦漂移），立即呈现林翩翩表情差分与落笔反馈；点 `+` 展开工具盘前自动收起键盘。
+- **全页输入框防遮挡（「小笺 / 旧卷 / 卷首」）**：键盘开启时自动为滚动页底部增加 120px 缓冲留白，并在 `focusin` 结算后自动调用 `scrollIntoView({ block: 'center', behavior: 'smooth' })`，设置页底部的 API Key 与迁档口令输入框始终居中露在键盘上方。
+
+### 实际验证与 `v0.2.3` 产物
+- **静态与设计检查**：`typecheck` 0 错、`check:public-boundary` 0 泄漏、`vite build` 通过、`impeccable detect --json src` 返回 `[]`。
+- **`360×780 → 360×470` 模拟安卓软键盘实测**：0 控制台报错、0 网络失败请求、0 横向溢出；实测确认 `--mobile-stable-vh: 780px`、`--keyboard-height: 0px`、立绘高恒定 `730px` 不压缩、林翩翩面容 100% 露出、底栏 `58px` 贴底无双倍顶起、最新 3 行对话（`139.4px` 阅读槽）清晰可读、轻点立绘仅收键盘不触发隐文、设置页「迁档口令」居中于 `y=241..277`、「小笺」页底显示 `v0.2.3`。
+- **双端 `v0.2.3` 正式出包**：
+  - Android 安装包：`frontend/release/雪落无声_0.2.3_Android_debug.apk`（22.19 MB，`aapt2` 确认 `versionCode='203' versionName='0.2.3'` 及 `windowSoftInputMode=0x10 (adjustResize)`，`apksigner verify` 通过）
+  - Windows 便携版：`frontend/release/雪落无声_0.2.3_绿色便携版.exe`（109.20 MB）
+  - 完整总包：`雪落无声_v0.2.3_完整发布与源码包.zip`（163.02 MB，255 项 `testzip()` OK，0 泄漏；已清理旧 `0.2.2` 产物）
+  - GitHub 同步：推送至 `main` 并打标签 `v0.2.3`。
+
+---
+
 ## [2026-12-03 22:53–23:05] `v0.2.2` 安卓端交互彻底重构（方案 A：全屏立绘常驻 + 下半屏柔雾文字流 + 手游单行底栏）
 
 ### 移动端原生互动重构（`MobileShell.tsx`、`MobilePlayBar.tsx`、`CharacterStage.tsx`、`StoryBlockRow.tsx`、`shell.css`、`play.css`、`presentation.css`、`reader.css`）

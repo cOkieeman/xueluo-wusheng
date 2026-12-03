@@ -1373,3 +1373,11 @@
   background: var(--cinnabar);
   color: #FBF9F4;
 }
+
+:root[data-keyboard-open='true'] .mobile-play-bar {
+  padding-bottom: 6px;
+}
+
+:root[data-keyboard-open='true'] .page-scroll-shell {
+  padding-bottom: 120px;
+}

@@ -12,6 +12,7 @@ import {
   IconUserNote
 } from '../design/icons';
 import { ConflictBanner } from './ConflictBanner';
+import { dismissKeyboard } from '../platform/bridge';
 import './play.css';
 
 interface MobilePlayBarProps {
@@ -156,6 +157,7 @@ export function MobilePlayBar({
       e.preventDefault();
       if (!isInputBlocked && draft.trim().length > 0 && !busy) {
         onSend();
+        dismissKeyboard();
       }
     }
   };
@@ -296,7 +298,9 @@ export function MobilePlayBar({
         <button
           type="button"
           className={`mobile-bar-plus ${toolsOpen ? 'is-open' : ''}`}
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
+            if (!toolsOpen) dismissKeyboard();
             setToolsOpen((v) => !v);
             setFfExpanded(false);
           }}
@@ -357,7 +361,11 @@ export function MobilePlayBar({
             type="button"
             className="mobile-bar-send"
             disabled={isInputBlocked || draft.trim().length === 0}
-            onClick={onSend}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              onSend();
+              dismissKeyboard();
+            }}
             aria-label={composerMode === 'ooc' ? '发送场外提问' : '发送行动'}
           >
             <IconSend size={16} />

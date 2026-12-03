@@ -16,7 +16,7 @@ const config: CapacitorConfig = {
     Keyboard: {
       resize: 'none',
       style: 'DARK',
-      resizeOnFullScreen: true
+      resizeOnFullScreen: false
     },
     StatusBar: {
       overlaysWebView: false,
