@@ -376,7 +376,7 @@ export function SettingsView({ session, active = true }: SettingsViewProps) {
   return (
     <div ref={scrollRef} className="page-scroll-shell mac-scroll" onScroll={recordScroll}>
       <div className="page-container">
-        <div className="page-head">
+        <div className="page-head hide-on-mobile">
           <div>
             <h1 className="page-title">小笺</h1>
           </div>
@@ -1098,7 +1098,7 @@ export function SettingsView({ session, active = true }: SettingsViewProps) {
             padding: '4px 0 8px'
           }}
         >
-          哀鸿 · 雪落无声 v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.3.0'} · 故事基线 v19.0
+          哀鸿 · 雪落无声 v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.3.1'} · 故事基线 v19.0
         </div>
       </div>
     </div>

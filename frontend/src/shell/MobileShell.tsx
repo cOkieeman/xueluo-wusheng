@@ -396,7 +396,7 @@ export function MobileShell({ session }: MobileShellProps) {
             onClick={() => navigate('title')}
             aria-current={section === 'title' ? 'page' : undefined}
           >
-            <IconScroll size={18} />
+            <IconScroll size={16} />
             <span>卷首</span>
           </button>
           <button
@@ -405,7 +405,7 @@ export function MobileShell({ session }: MobileShellProps) {
             disabled={!snapshot}
             onClick={() => navigate('play')}
           >
-            <IconBookOpen size={18} />
+            <IconBookOpen size={16} />
             <span>行记</span>
           </button>
           <button
@@ -414,7 +414,7 @@ export function MobileShell({ session }: MobileShellProps) {
             onClick={() => navigate('archive')}
             aria-current={section === 'archive' ? 'page' : undefined}
           >
-            <IconArchive size={18} />
+            <IconArchive size={16} />
             <span>旧卷</span>
           </button>
           <button
@@ -423,7 +423,7 @@ export function MobileShell({ session }: MobileShellProps) {
             onClick={() => navigate('settings')}
             aria-current={section === 'settings' ? 'page' : undefined}
           >
-            <IconSliders size={18} />
+            <IconSliders size={16} />
             <span>小笺</span>
           </button>
         </nav>

@@ -817,8 +817,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 48px;
-  padding: calc(6px + var(--safe-top)) 10px 6px 14px;
+  min-height: 42px;
+  padding: calc(5px + var(--safe-top)) 10px 5px 14px;
   color: var(--stage-ink-text);
   transition: opacity 220ms var(--ease-mac), transform 220ms var(--ease-mac);
 }
@@ -861,8 +861,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: none;
   border-radius: 50%;
@@ -885,7 +885,7 @@
 
 .mobile-scene-loc {
   font-family: var(--font-serif);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
   line-height: 1.25;
   white-space: nowrap;
@@ -894,9 +894,9 @@
 }
 
 .mobile-scene-sub {
-  font-size: 11px;
+  font-size: 10px;
   line-height: 1.2;
-  opacity: 0.78;
+  opacity: 0.76;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1132,7 +1132,7 @@
 }
 
 .mobile-page-host:not(.is-cover-host) .page-scroll-shell {
-  padding-bottom: calc(88px + var(--safe-bottom));
+  padding-bottom: calc(74px + var(--safe-bottom));
 }
 
 /* Native Mobile Thumb-Zone Bottom Navigation Bar */
@@ -1140,11 +1140,11 @@
   position: fixed;
   left: 14px;
   right: 14px;
-  bottom: calc(10px + var(--safe-bottom));
+  bottom: calc(8px + var(--safe-bottom));
   z-index: 40;
-  height: 56px;
-  padding: 5px 6px;
-  border-radius: 18px;
+  height: 48px;
+  padding: 4px 5px;
+  border-radius: 15px;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: center;
@@ -1157,7 +1157,7 @@
   backdrop-filter: blur(20px) saturate(135%);
   border: 1px solid rgba(223, 196, 146, 0.24);
   color: rgba(240, 234, 224, 0.72);
-  box-shadow: 0 12px 32px rgba(8, 14, 10, 0.44);
+  box-shadow: 0 10px 28px rgba(8, 14, 10, 0.44);
 }
 
 .mobile-bottom-nav.is-on-paper {
@@ -1173,14 +1173,14 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  height: 46px;
+  gap: 2px;
+  height: 40px;
   padding: 0 4px;
   border: none;
-  border-radius: 13px;
+  border-radius: 11px;
   background: transparent;
   color: inherit;
-  font-size: 10.5px;
+  font-size: 9.5px;
   font-weight: 500;
   letter-spacing: 0.04em;
   transition:
@@ -1340,13 +1340,13 @@
   }
 
   .title-cover-frame {
-    inset: calc(8px + var(--safe-top)) 8px calc(74px + var(--safe-bottom));
+    inset: calc(8px + var(--safe-top)) 8px calc(64px + var(--safe-bottom));
   }
 
   .title-cover-content {
     max-width: none;
-    padding: calc(28px + var(--safe-top)) 20px calc(84px + var(--safe-bottom));
-    gap: 14px;
+    padding: calc(24px + var(--safe-top)) 18px calc(74px + var(--safe-bottom));
+    gap: 12px;
   }
 
   /* Classical vertical calligraphic plaque perched cleanly inside the antique border */
@@ -1355,8 +1355,8 @@
     align-self: flex-start;
     align-items: flex-start;
     margin-left: 6px;
-    gap: 8px;
-    padding: 13px 10px;
+    gap: 6px;
+    padding: 10px 8px;
     border-radius: 3px;
     background: linear-gradient(
       to bottom,
@@ -1370,26 +1370,26 @@
 
   .title-brand-seal-line {
     flex-direction: row;
-    gap: 8px;
+    gap: 6px;
     align-items: center;
   }
 
   .title-brand-seal-line .cinnabar-seal-mark {
     writing-mode: horizontal-tb;
-    width: 24px;
-    height: 24px;
-    font-size: 9.5px;
+    width: 21px;
+    height: 21px;
+    font-size: 8.5px;
   }
 
   .title-era-text {
-    font-size: 11px;
-    letter-spacing: 0.2em;
+    font-size: 10px;
+    letter-spacing: 0.18em;
     opacity: 0.92;
   }
 
   .title-cover-heading {
-    font-size: 33px;
-    letter-spacing: 0.24em;
+    font-size: 27px;
+    letter-spacing: 0.22em;
     line-height: 1.15;
   }
 
@@ -1398,31 +1398,61 @@
   }
 
   .title-cover-actions-area {
-    gap: 10px;
+    gap: 8px;
   }
 
   .title-resume-whisper {
     justify-content: center;
-    font-size: 12px;
+    font-size: 11px;
   }
 
   .title-cta-primary-row {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 9px;
+    gap: 8px;
   }
 
   .title-primary-cta {
     grid-column: 1 / -1;
     width: 100%;
-    min-height: 46px;
-    font-size: 14.5px;
+    min-height: 40px;
+    font-size: 13.5px;
   }
 
   .title-btn-dark-ghost {
-    min-height: 42px;
-    padding: 0 12px;
-    font-size: 13px;
+    min-height: 36px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .title-saves-sheet-head {
+    padding: 12px 15px;
+  }
+
+  .title-saves-sheet-title {
+    font-size: 15px;
+  }
+
+  .title-saves-sheet-body {
+    padding: 12px 14px calc(18px + var(--safe-bottom));
+    gap: 12px;
+  }
+
+  .title-saves-sheet .mac-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .title-saves-sheet .mac-row-info {
+    flex: 0 0 auto;
+  }
+
+  .title-saves-sheet .save-row-actions {
+    justify-content: flex-end;
+    padding-top: 2px;
+    border-top: 1px solid var(--hairline);
   }
 
   .title-skip-desktop,

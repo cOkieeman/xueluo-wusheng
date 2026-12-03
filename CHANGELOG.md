@@ -5,6 +5,29 @@
 
 ---
 
+## [2026-12-04 00:34–00:53] `v0.3.1` 移动端 `360dp` 字号与控件密度精校准（彻底消除手机端偏大感）
+
+### 移动端精密排版与控件收紧（`reader.css`、`shell.css`、`play.css`、`global.css`、`presentation.css`、`MobileShell.tsx`、`MobilePlayBar.tsx`、`SettingsView.tsx`、`HistoryArchiveView.tsx`）
+- **剧情正文与对白比例校准**：手机端默认正文/对白由 `16px` 收紧至 **`14.5px`**（`calc(var(--reader-font-size) - 3px)`，每行约 21–22 汉字，行距 `1.72`），说话人名 `11.5px`，软键盘弹出态（`360×470`）完整显示 4 行清晰对白。
+- **全页 UI 控件去臃肿**：
+  - 顶栏收至 `42px`（地点 `13px` / 日期 `10px` / 音频药丸 `26px` 高 `11px` 字）；
+  - 卷首竖排题牌收至 `27px`、主钮 `40px / 13.5px`、次钮 `36px / 12px`、底部悬浮导航栏收至 `48px`（图标 `16px` / 字 `9.5px`）；
+  - 行记单行输入栏收至圆钮 `30px` / 输入框 `32px` / 字号 `13.5px`；
+  - 彻底移除手机端「小笺 / 旧卷」顶栏下方重复的大号 `h1` 标题，表单行标签/输入框/芯片统一收紧至 `12.5px / 11px` 精致层级；
+  - 「择卷读档」底抽屉存档项改为上下两层紧凑排布（`flex: 0 0 auto` 消除纵向多余留白），彻底消灭窄屏下标题/日期挤成三行的问题。
+- **PC 桌面端零回归**：所有收紧规则严格限定于 `@media (max-width: 899px)` 与 `.mobile-*` 作用域，PC 宽屏体验完整保留。
+
+### 实际验证与 `v0.3.1` 产物
+- **静态与设计检查**：`typecheck` 0 错、`check:public-boundary` 0 泄漏、`vite build` 通过、`impeccable detect --json src` 返回 `[]`。
+- **严格 `360×780`（及键盘 `360×470`）全 6 页复拍验证**：0 控制台报错、0 网络失败请求、0 横向溢出；实测校验全部 6 张手机图宽度均为精确 `360px`（修复了上一轮 `旧卷` 误拍宽视口的问题），正文 21–22 字/行、底栏 `48px`、顶栏 `42px`、「小笺」首屏同显模型与阅读外观、页底显示 `v0.3.1`。
+- **双端 `v0.3.1` 正式出包**：
+  - Android 安装包：`frontend/release/雪落无声_0.3.1_Android_debug.apk`（`aapt2` 确认 `versionCode='301' versionName='0.3.1'`，`apksigner verify` v1+v2 通过）
+  - Windows 便携版：`frontend/release/雪落无声_0.3.1_绿色便携版.exe`
+  - 完整总包：`雪落无声_v0.3.1_完整发布与源码包.zip`（已清理旧 `0.3.0` 产物）
+  - GitHub 同步：推送至 `main` 并打标签 `v0.3.1`。
+
+---
+
 ## [2026-12-03 23:50–00:32] `v0.3.0` 双端（PC + Android）商业级前端壳全面升级
 
 ### 一、电影级全画幅封面与品牌开屏（`TitleView.tsx`、`stage-android-splash.py`、`styles.xml`、`shell.css`）

@@ -94,7 +94,7 @@ export function MobilePlayBar({
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(92, Math.max(36, el.scrollHeight))}px`;
+    el.style.height = `${Math.min(84, Math.max(32, el.scrollHeight))}px`;
   }, [draft]);
 
   useEffect(() => {

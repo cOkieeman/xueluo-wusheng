@@ -791,60 +791,109 @@
 
 @media (max-width: 720px) {
   .reader-viewport {
-    padding: 14px 16px 22px;
+    padding: 12px 15px 18px;
   }
   .reader-column {
-    gap: 14px;
+    gap: 11px;
+  }
+  .story-scene-break {
+    margin: 8px 0 4px;
+    gap: 10px;
+  }
+  .story-scene-break-title {
+    font-size: 12px;
+  }
+  .story-scene-break-meta {
+    font-size: 10.5px;
   }
   .story-intro-block {
-    font-size: calc(var(--reader-font-size) - 2px);
-    line-height: calc(var(--reader-line-height) - 0.1);
+    font-size: calc(var(--reader-font-size) - 3.5px);
+    line-height: calc(var(--reader-line-height) - 0.16);
   }
   .story-intro-block.is-heading {
-    font-size: 17.5px;
-    padding-bottom: 10px;
+    font-size: 15.5px;
+    padding-bottom: 8px;
   }
   .story-narration,
   .story-dialogue-text {
-    font-size: calc(var(--reader-font-size) - 1.5px);
-    line-height: calc(var(--reader-line-height) - 0.1);
+    font-size: calc(var(--reader-font-size) - 3px);
+    line-height: calc(var(--reader-line-height) - 0.16);
+  }
+  .story-speaker-line {
+    font-size: 11.5px;
+    gap: 6px;
+  }
+  .story-dialogue {
+    gap: 3px;
   }
   .story-player-beat {
-    padding: 10px 13px;
+    padding: 8px 11px;
+  }
+  .story-player-label {
+    font-size: 11px;
+    margin-bottom: 2px;
   }
   .story-player-text {
-    font-size: calc(var(--reader-font-size) - 2px);
-    line-height: 1.68;
+    font-size: calc(var(--reader-font-size) - 3.5px);
+    line-height: 1.62;
   }
   .story-ooc-block {
-    padding: 10px 12px;
-    font-size: 13px;
+    padding: 8px 11px;
+    font-size: 12px;
+  }
+  .turn-micro-btn {
+    height: 22px;
+    padding: 0 7px;
+    font-size: 10.5px;
   }
   .check-slip,
   .specialty-panel {
-    padding: 14px 14px;
-    gap: 11px;
+    padding: 12px 12px;
+    gap: 9px;
   }
   .check-slip-title {
-    font-size: 13.5px;
+    font-size: 12.5px;
   }
   .check-dc-pill {
-    font-size: 11.5px;
-    padding: 3px 8px;
+    font-size: 11px;
+    padding: 2px 7px;
+  }
+  .check-die-medallion {
+    width: 32px;
+    height: 32px;
+    font-size: 14px;
   }
   .check-result-math {
-    font-size: 14.5px;
+    font-size: 13px;
+  }
+  .check-result-sub {
+    font-size: 10.5px;
+  }
+  .check-result-verdict {
+    min-width: 28px;
+    height: 26px;
+    padding: 0 8px;
+    font-size: 12px;
   }
   .specialty-quote {
-    font-size: 14px;
-    line-height: 1.72;
+    font-size: 13px;
+    line-height: 1.68;
   }
   .specialty-option {
-    padding: 11px 12px;
+    padding: 10px 11px;
+  }
+  .specialty-name {
+    font-size: 13px;
+  }
+  .specialty-lead {
+    font-size: 12px;
+  }
+  .specialty-detail {
+    font-size: 11.5px;
   }
   .ending-seal-banner {
-    padding: 12px 14px;
-    font-size: 14px;
+    padding: 10px 12px;
+    font-size: 13px;
   }
   .check-stakes-grid,
   .specialty-grid {

@@ -1223,50 +1223,64 @@
     gap: 4px;
   }
   .page-scroll-shell {
-    padding: 14px 14px calc(24px + var(--safe-bottom));
+    padding: 12px 12px calc(22px + var(--safe-bottom));
   }
   .page-container {
-    gap: 20px;
+    gap: 15px;
   }
   .page-head {
-    padding-bottom: 10px;
+    padding-bottom: 8px;
+    align-items: center;
   }
   .page-title {
-    font-size: 23px;
+    font-size: 19px;
     letter-spacing: 0.06em;
   }
   .page-subtitle {
-    font-size: 12.5px;
-    margin-top: 4px;
+    font-size: 11.5px;
+    margin-top: 0;
   }
   .mac-section {
-    gap: 9px;
+    gap: 7px;
   }
   .mac-section-title {
-    font-size: 14px;
+    font-size: 12.5px;
   }
   .mac-row {
-    padding: 11px 14px;
-    gap: 10px;
+    padding: 9px 12px;
+    gap: 8px;
   }
   .mac-row-info {
     min-width: 0;
     flex: 1 1 140px;
   }
   .mac-row-label {
-    font-size: 13.5px;
+    font-size: 12.5px;
   }
   .mac-row-desc {
-    font-size: 12px;
+    font-size: 11px;
+  }
+  .mac-input {
+    height: 33px;
+    font-size: 12.5px;
+    padding: 0 9px;
+  }
+  .form-label {
+    font-size: 11px;
+  }
+  .quick-prompt-chip {
+    height: 25px;
+    padding: 0 9px;
+    font-size: 11px;
   }
   .mac-row input[type='range'] {
-    flex: 0 1 144px;
-    min-width: 108px;
+    flex: 0 1 136px;
+    min-width: 100px;
   }
   .form-grid-2 {
     grid-template-columns: 1fr;
-    padding: 12px 14px;
-    gap: 11px;
+    padding: 10px 12px;
+    gap: 9px;
   }
   .model-input-row {
     flex-wrap: wrap;
@@ -1275,19 +1289,19 @@
     flex: 1 1 100%;
   }
   .reader-preview-box {
-    padding: 12px 14px;
-    gap: 7px;
+    padding: 10px 12px;
+    gap: 6px;
   }
   .reader-preview-prose,
   .reader-preview-dialogue {
-    font-size: calc(var(--reader-font-size) - 1.5px);
-    line-height: calc(var(--reader-line-height) - 0.1);
+    font-size: calc(var(--reader-font-size) - 3px);
+    line-height: calc(var(--reader-line-height) - 0.16);
   }
   .cg-gallery-grid {
     display: flex;
     flex-wrap: nowrap;
     overflow-x: auto;
-    gap: 10px;
+    gap: 8px;
     padding-bottom: 4px;
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
@@ -1297,21 +1311,33 @@
   }
   .cg-thumb-card,
   .cg-thumb-placeholder {
-    flex: 0 0 154px;
+    flex: 0 0 132px;
     scroll-snap-align: start;
+  }
+  .archive-gallery-heading {
+    font-size: 14.5px;
+  }
+  .archive-gallery-sub,
+  .archive-gallery-count {
+    font-size: 11px;
   }
   .archive-filter-controls {
     width: 100%;
   }
   .archive-search-box {
     min-width: 0;
-    flex: 1 1 150px;
+    flex: 1 1 140px;
+    height: 30px;
+  }
+  .archive-search-input {
+    font-size: 12px;
   }
   .archive-turn-row {
-    padding: 11px 14px;
+    padding: 9px 12px;
   }
   .archive-chapter-header {
-    padding: 6px 14px;
+    padding: 5px 12px;
+    font-size: 11px;
   }
   .save-rename-form {
     min-width: 0;
@@ -1319,8 +1345,8 @@
   }
   .pending-question-bar,
   .action-gate-bar {
-    padding: 6px 10px;
-    font-size: 12px;
+    padding: 5px 9px;
+    font-size: 11.5px;
   }
 }
 
@@ -1441,9 +1467,9 @@
 .mobile-bar-row {
   display: flex;
   align-items: flex-end;
-  gap: 7px;
-  padding: 5px 6px;
-  border-radius: 22px;
+  gap: 6px;
+  padding: 4px 5px;
+  border-radius: 20px;
   border: 1px solid var(--hairline-strong);
   background: var(--bg-surface);
   backdrop-filter: blur(14px);
@@ -1493,8 +1519,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   flex-shrink: 0;
   border: none;
   border-radius: 50%;
@@ -1511,27 +1537,27 @@
 .mobile-ooc-badge {
   flex-shrink: 0;
   align-self: center;
-  height: 24px;
-  padding: 0 8px;
+  height: 22px;
+  padding: 0 7px;
   border: none;
   border-radius: var(--radius-pill);
   background: var(--cinnabar-soft);
   color: var(--cinnabar);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
 }
 
 .mobile-bar-input {
   flex: 1;
   min-width: 0;
-  min-height: 36px;
-  max-height: 92px;
-  padding: 7px 4px;
+  min-height: 32px;
+  max-height: 84px;
+  padding: 6px 3px;
   border: none;
   background: transparent;
   color: var(--ink-primary);
-  font-size: 14.5px;
-  line-height: 1.48;
+  font-size: 13.5px;
+  line-height: 1.44;
   resize: none;
 }
 
@@ -1547,8 +1573,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   flex-shrink: 0;
   border: none;
   border-radius: 50%;

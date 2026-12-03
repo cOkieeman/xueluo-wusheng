@@ -247,13 +247,13 @@ export function HistoryArchiveView({ session, active = true }: HistoryArchiveVie
   return (
     <div ref={scrollRef} className="page-scroll-shell mac-scroll" onScroll={recordScroll}>
       <div className="page-container">
-        <div className="page-head">
+        <div className="page-head archive-page-head">
           <div>
-            <h1 className="page-title">旧卷</h1>
+            <h1 className="page-title hide-on-mobile">旧卷</h1>
             <p className="page-subtitle">当前脉络：{snapshot.branch_label}</p>
           </div>
           <button type="button" className="btn btn-ghost" onClick={() => void handleDownloadNovel()}>
-            <IconDownload size={15} />
+            <IconDownload size={14} />
             <span>导出小说</span>
           </button>
         </div>
