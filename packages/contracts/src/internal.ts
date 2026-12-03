@@ -1,0 +1,104 @@
+import { z } from "zod";
+import { endingEvents, EndingStateSchema } from "./ending.js";
+export { EndingStateSchema, EndingOutcomeSchema, EndingPhaseSchema, FateRecordSchema } from "./ending.js";
+export type { EndingState, EndingOutcome, EndingEvent, FateRecord } from "./ending.js";
+import {
+  CONTRACT_VERSION, STORY_VERSION, PlayerCommandSchema, PendingDecisionSchema, PlayerSnapshotSchema,
+  ResponsePointSchema, SceneMetaSchema, SpecialtySchema, StoryBlockKindSchema, StoryBlockSchema, VisibilitySchema,
+} from "./public.js";
+
+import { CalendarEventSchemas, CalendarStateSchema, LocationSchema } from "./calendar.js";
+export * from "./calendar.js";
+
+const label = z.string().min(1).max(4096);
+const identifier = z.string().regex(/^[a-zA-Z0-9_-]+$/).max(128);
+const stringList = z.array(label).max(1000);
+const branchVersion = z.number().int().nonnegative().safe();
+
+export const RelationStageSchema = z.enum(["none", "offered", "considering", "agreed", "permitted", "completed"]);
+export const WorldStateSchema = z.strictObject({
+  scene: SceneMetaSchema, location: LocationSchema, visibility: VisibilitySchema, identity_known: z.boolean(),
+  player_specialty: SpecialtySchema.nullable(), intro_pending: z.boolean(), gate_queue: z.boolean(),
+  gate_tutorial_used: z.boolean(), elapsed_minutes: branchVersion, response_point: ResponsePointSchema,
+  relationships: RelationStageSchema, facts: stringList, knowledge: z.record(stringList),
+  reflection: stringList, inventory: stringList,
+  cg06_doorway: z.boolean(), calendar: CalendarStateSchema.optional(),
+  ending: EndingStateSchema.optional(),
+});
+export const WorldEventSchema = z.discriminatedUnion("type", [
+  ...CalendarEventSchemas,
+  ...endingEvents,
+  z.strictObject({ type: z.literal("intro_entered") }),
+  z.strictObject({ type: z.literal("specialty_selected"), specialty: SpecialtySchema }),
+  z.strictObject({ type: z.literal("left_gate_queue") }),
+  z.strictObject({ type: z.literal("time_elapsed"), minutes: z.number().int().min(1).max(1440) }),
+  z.strictObject({ type: z.literal("player_observed"), fact: label }),
+  z.strictObject({ type: z.literal("npc_learned"), npc: identifier, fact: label, source: z.enum(["heard_from_player", "observed_in_scene"]) }),
+  z.strictObject({ type: z.literal("npc_reflected"), npc: z.literal("pianpian"), observation: label }),
+  z.strictObject({ type: z.literal("help_offered") }),
+  z.strictObject({ type: z.literal("help_considered") }),
+  z.strictObject({ type: z.literal("plan_agreed") }),
+  z.strictObject({ type: z.literal("permission_obtained") }),
+  z.strictObject({ type: z.literal("departure_completed") }),
+  z.strictObject({ type: z.literal("item_transferred"), item: label, action: z.enum(["received", "given"]) }),
+  z.strictObject({ type: z.literal("tutorial_used") }),
+  z.strictObject({ type: z.literal("response_point_set"), response_point: ResponsePointSchema }),
+]);
+export const DecisionProposalSchema = z.strictObject({
+  kind: z.enum(["ordinary", "gate_eavesdropping"]),
+  action_summary: label, difficulty_dc: z.number().int().min(2).max(22), specialty_key: SpecialtySchema.nullable(),
+  success_stakes: label, failure_stakes: label,
+});
+const ProposalBlockSchema = z.strictObject({
+  kind: StoryBlockKindSchema, text: z.string().min(1).max(16_000),
+  speaker: z.enum(["pianpian", "player", "guard", "unknown"]).optional(),
+});
+export const PresentationSuggestionSchema = z.strictObject({
+  kind: z.enum(["pianpian_expression", "cg01", "cg02", "cg03", "cg04", "cg05", "cg06", "cg07"]),
+  expression: z.number().int().min(1).max(15).optional(),
+  observed: z.enum(["laundry_mutual_glance", "temple_prayer_distant_back", "temple_prayer_near_profile",
+    "disguised_crowd_sighting", "grooming_before_dance", "low_and_thoughtful", "shared_life_outside", "other"]).optional(),
+  // Quote the supporting public narration in this turn. Never render the suggestion itself.
+  evidence: z.string().trim().min(1).max(480).optional(),
+});
+const NarrativeResponsePointSchema = z.union([
+  z.strictObject({ type: z.literal("free_action") }),
+  z.strictObject({ type: z.literal("npc_question_pending"), question: label }),
+  z.strictObject({ type: z.literal("continue_allowed") }),
+]);
+export const NarrativeProposalSchema = z.strictObject({
+  blocks: z.array(ProposalBlockSchema).min(1).max(64),
+  events: z.array(WorldEventSchema).max(32), response_point: NarrativeResponsePointSchema,
+  decision: DecisionProposalSchema.optional(), presentation: z.array(PresentationSuggestionSchema).max(16).optional(),
+  sources: z.array(label).max(64),
+});
+export const FactEditSchema = z.strictObject({
+  candidate_id: identifier, block_id: identifier, kind: z.enum(["narration", "dialogue"]),
+  original: z.string().min(1).max(16_000), replacement: label, speaker: StoryBlockSchema.shape.speaker,
+});
+export const StoryContextSchema = z.strictObject({
+  fact_edit: FactEditSchema.optional(),
+  story_version: z.literal(STORY_VERSION), campaign_id: identifier, branch_id: identifier, turn_id: identifier,
+  generation_attempt_id: identifier, state_version: branchVersion, session_revision: branchVersion,
+  command: PlayerCommandSchema, state: WorldStateSchema, history: z.array(StoryBlockSchema), decision: PendingDecisionSchema.optional(),
+  fate: z.strictObject({survived:z.boolean()}).optional(),
+});
+export type WorldState = z.infer<typeof WorldStateSchema>;
+export type WorldEvent = z.infer<typeof WorldEventSchema>;
+export type NarrativeProposal = z.infer<typeof NarrativeProposalSchema>;
+export type DecisionProposal = z.infer<typeof DecisionProposalSchema>;
+export type StoryContext = z.infer<typeof StoryContextSchema>;
+export type PresentationSuggestion = z.infer<typeof PresentationSuggestionSchema>;
+export interface Narrator {
+  propose(context: StoryContext, signal?: AbortSignal, validate?: (proposal: NarrativeProposal) => void): Promise<NarrativeProposal>;
+}
+
+export const InternalFixtureSchema = z.strictObject({
+  fixture_id: identifier, contract_version: z.literal(CONTRACT_VERSION),
+  source_kind: z.enum(["original_rule", "synthetic", "client_mechanism"]),
+  source_refs: z.array(label).min(1), acceptance: z.array(identifier).min(1),
+  initial_state: WorldStateSchema, commands: z.array(PlayerCommandSchema).min(1),
+  proposals: z.array(NarrativeProposalSchema).min(1), expected_events: z.array(WorldEventSchema),
+  initial_public: PlayerSnapshotSchema, expected_public: PlayerSnapshotSchema, checks: stringList,
+});
+export type InternalFixture = z.infer<typeof InternalFixtureSchema>;

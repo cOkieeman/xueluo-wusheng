@@ -1,0 +1,945 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  getDemoFaultController,
+  getRuntimeAdapter,
+  getSavedEnginePreference,
+  probeLocalEngineHost,
+  setActiveEngineKind,
+  type EngineBackendKind
+} from '../api/adapter';
+import { loadPublicAssetManifest, type PublicAssetManifest } from '../contracts/assetManifest';
+import type {
+  BranchSummary,
+  BuiltinModelStatus,
+  CampaignSummary,
+  CgExposureReceipt,
+  CommandType,
+  CreateCampaignRequest,
+  GameRuntimePort,
+  ListModelsInput,
+  PlayerCommand,
+  PlayerSnapshot,
+  PresentationCue,
+  PublicModelConfig,
+  RuntimeErrorPayload,
+  SaveModelConfigInput,
+  SpecialtyKey,
+  StoryBlock
+} from '../contracts/public';
+import { getPlatformInfo, subscribeAppLifecycle } from '../platform/bridge';
+import { audioEngine } from '../presentation/audioEngine';
+
+export type NavSection = 'title' | 'play' | 'archive' | 'settings';
+export type ThemeMode = 'paper' | 'ink';
+export type ReaderFontStyle = 'serif' | 'kai' | 'sans';
+
+export interface PendingUserInput {
+  mode: 'action' | 'ooc';
+  text: string;
+  startedAt: number;
+}
+
+export interface UiPreferences {
+  theme: ThemeMode;
+  readerFont: ReaderFontStyle;
+  fontSizePx: number;
+  lineHeight: number;
+  reducedMotion: boolean;
+  audioMuted: boolean;
+  audioVolume: number;
+  stageVisibleDesktop: boolean;
+  desktopStageWidthPx: number;
+  developerMode: boolean;
+}
+
+const PREFS_KEY = 'xueluo_ui_prefs_v1';
+const DRAFT_KEY_PREFIX = 'xueluo_draft_v1_';
+const PENDING_EXPOSURE_KEY = 'xueluo_pending_cg_exposures_v1';
+
+const DEFAULT_PREFS: UiPreferences = {
+  theme: 'paper',
+  readerFont: 'serif',
+  fontSizePx: 17.5,
+  lineHeight: 1.88,
+  reducedMotion: false,
+  audioMuted: false,
+  audioVolume: 0.55,
+  stageVisibleDesktop: true,
+  desktopStageWidthPx: 0,
+  developerMode: false
+};
+
+function loadPrefs(): UiPreferences {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    return raw ? { ...DEFAULT_PREFS, ...(JSON.parse(raw) as Partial<UiPreferences>) } : DEFAULT_PREFS;
+  } catch {
+    return DEFAULT_PREFS;
+  }
+}
+
+function makeOpId(): string {
+  return `op_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function useGameSession() {
+  const platform = useRef(getPlatformInfo()).current;
+
+  const [engineKind, setEngineKind] = useState<EngineBackendKind>('demo_fixture');
+  const [realEngineAvailable, setRealEngineAvailable] = useState(false);
+  const [sqliteFileHint, setSqliteFileHint] = useState<string | null>(null);
+  const [runtime, setRuntime] = useState<GameRuntimePort>(() =>
+    getRuntimeAdapter('demo_fixture')
+  );
+
+  const [section, setSection] = useState<NavSection>('title');
+  const [manifest, setManifest] = useState<PublicAssetManifest | null>(null);
+  const [campaigns, setCampaigns] = useState<CampaignSummary[]>([]);
+  const [snapshot, setSnapshot] = useState<PlayerSnapshot | null>(null);
+  const [blocks, setBlocks] = useState<StoryBlock[]>([]);
+  const [cues, setCues] = useState<PresentationCue[]>([]);
+  const [branches, setBranches] = useState<BranchSummary[]>([]);
+  const [modelConfig, setModelConfig] = useState<PublicModelConfig | null>(null);
+  const [builtinModel, setBuiltinModel] = useState<BuiltinModelStatus>({
+    available: false,
+    label: '',
+    provider: null,
+    model: null,
+    active: false
+  });
+
+  const [prefs, setPrefs] = useState<UiPreferences>(loadPrefs);
+  const [draft, setDraft] = useState('');
+  const [composerMode, setComposerMode] = useState<'action' | 'ooc'>('action');
+  const [busy, setBusy] = useState(false);
+  const [generatingTurnId, setGeneratingTurnId] = useState<string | null>(null);
+  const [pendingUserInput, setPendingUserInput] = useState<PendingUserInput | null>(null);
+  const [errorBanner, setErrorBanner] = useState<RuntimeErrorPayload | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const [activeCgCue, setActiveCgCue] = useState<PresentationCue | null>(null);
+  const [galleryCgAssetId, setGalleryCgAssetId] = useState<string | null>(null);
+  const [audioPlaying, setAudioPlaying] = useState(false);
+  const [composerFocusSeq, setComposerFocusSeq] = useState(0);
+
+  const lastRetryableCmdRef = useRef<PlayerCommand | null>(null);
+  const shownCueIdsRef = useRef<Set<string>>(new Set());
+  const lastSubmittedInputRef = useRef<{ mode: 'action' | 'ooc'; text: string } | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const t = window.setTimeout(() => setToastMessage(null), 3600);
+    return () => window.clearTimeout(t);
+  }, [toastMessage]);
+
+  // Apply theme, typography & reduced motion CSS vars cleanly
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute('data-theme', prefs.theme);
+    root.setAttribute('data-reader-font', prefs.readerFont);
+    root.setAttribute('data-reduced-motion', String(prefs.reducedMotion));
+    root.style.setProperty('--reader-font-size', `${prefs.fontSizePx}px`);
+    root.style.setProperty('--reader-line-height', String(prefs.lineHeight));
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', prefs.theme === 'paper' ? '#F5F1E8' : '#121C16');
+    }
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    } catch {
+      // ignore
+    }
+  }, [prefs]);
+
+  const updatePrefs = useCallback((patch: Partial<UiPreferences>) => {
+    setPrefs((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  // Load saved draft for active campaign/branch (clear stale draft when switching saves)
+  useEffect(() => {
+    if (!snapshot) {
+      setDraft('');
+      return;
+    }
+    try {
+      const saved = localStorage.getItem(
+        `${DRAFT_KEY_PREFIX}${snapshot.campaign_id}_${snapshot.branch_id}`
+      );
+      setDraft(saved ?? '');
+    } catch {
+      setDraft('');
+    }
+  }, [snapshot?.campaign_id, snapshot?.branch_id]);
+
+  const updateDraft = useCallback(
+    (next: string) => {
+      setDraft(next);
+      if (!snapshot) return;
+      try {
+        localStorage.setItem(
+          `${DRAFT_KEY_PREFIX}${snapshot.campaign_id}_${snapshot.branch_id}`,
+          next
+        );
+      } catch {
+        // ignore
+      }
+    },
+    [snapshot]
+  );
+
+  const flushPendingExposures = useCallback(
+    async (rt: GameRuntimePort, campaignId: string) => {
+      try {
+        const raw = localStorage.getItem(PENDING_EXPOSURE_KEY);
+        if (!raw) return;
+        const queue = JSON.parse(raw) as Array<{ campaignId: string; receipt: CgExposureReceipt }>;
+        const remaining: typeof queue = [];
+        for (const item of queue) {
+          if (item.campaignId !== campaignId) {
+            remaining.push(item);
+            continue;
+          }
+          try {
+            await rt.recordCgExposure(item.campaignId, item.receipt);
+          } catch {
+            remaining.push(item);
+          }
+        }
+        localStorage.setItem(PENDING_EXPOSURE_KEY, JSON.stringify(remaining));
+      } catch {
+        // ignore
+      }
+    },
+    []
+  );
+
+  const inspectAndRevealCg = useCallback((nextCues: PresentationCue[]) => {
+    const pendingCg = nextCues.find(
+      (c) =>
+        c.channel === 'cg' &&
+        c.action === 'show' &&
+        !shownCueIdsRef.current.has(c.cue_id)
+    );
+    if (pendingCg) {
+      shownCueIdsRef.current.add(pendingCg.cue_id);
+      setActiveCgCue(pendingCg);
+    }
+  }, []);
+
+  const refreshActiveCampaign = useCallback(
+    async (rt: GameRuntimePort, campaignId: string, surfaceTurnError = false) => {
+      const [snap, brList, list] = await Promise.all([
+        rt.getPlayerState(campaignId, platform.deviceId),
+        rt.listBranches(campaignId),
+        rt.listCampaigns()
+      ]);
+      const hist = await rt.getHistory(campaignId, snap.branch_id);
+      setSnapshot(snap);
+      setBlocks(hist.blocks);
+      const effectiveCues = snap.approved_cues ?? hist.cues;
+      setCues(effectiveCues);
+      setBranches(brList);
+      setCampaigns(list);
+
+      const stillRunning =
+        snap.turn_phase === 'accepted' ||
+        snap.turn_phase === 'generating' ||
+        snap.turn_phase === 'decision_locked_pending_narration';
+      setGeneratingTurnId(stillRunning ? snap.current_turn_id : null);
+      if (!stillRunning) {
+        setPendingUserInput(null);
+      }
+
+      if (snap.turn_phase === 'committed') {
+        inspectAndRevealCg(effectiveCues);
+      }
+
+      if (surfaceTurnError && (snap.turn_phase === 'failed' || snap.turn_phase === 'stopped')) {
+        try {
+          const detail = await rt.getTurn(campaignId, snap.current_turn_id);
+          if (detail.error) {
+            setErrorBanner(detail.error);
+          }
+        } catch {
+          // ignore
+        }
+      }
+      return snap;
+    },
+    [platform.deviceId, inspectAndRevealCg]
+  );
+
+  const initializeWithRuntime = useCallback(
+    async (rt: GameRuntimePort, kind: EngineBackendKind) => {
+      setSnapshot(null);
+      setBlocks([]);
+      setCues([]);
+      setBranches([]);
+      setRuntime(rt);
+      setEngineKind(kind);
+      setErrorBanner(null);
+      setActiveCgCue(null);
+      setGeneratingTurnId(null);
+      setPendingUserInput(null);
+
+      const [list, cfg, builtin] = await Promise.all([
+        rt.listCampaigns(),
+        rt.getModelConfig(),
+        rt.getBuiltinModelStatus()
+      ]);
+      setCampaigns(list);
+      setModelConfig(cfg);
+      setBuiltinModel(builtin);
+
+      if (list.length > 0) {
+        const snap = await rt.getPlayerState(list[0].campaign_id, platform.deviceId);
+        const [hist, brs] = await Promise.all([
+          rt.getHistory(list[0].campaign_id, snap.branch_id),
+          rt.listBranches(list[0].campaign_id)
+        ]);
+        setSnapshot(snap);
+        setBlocks(hist.blocks);
+        setCues(snap.approved_cues ?? hist.cues);
+        setBranches(brs);
+        shownCueIdsRef.current = new Set((snap.approved_cues ?? hist.cues).map((c) => c.cue_id));
+      } else {
+        setSnapshot(null);
+        setBlocks([]);
+        setCues([]);
+        setBranches([]);
+      }
+    },
+    [platform.deviceId]
+  );
+
+  // Bootstrap asset manifest + probe real Codex local SQLite engine
+  useEffect(() => {
+    void (async () => {
+      const [mf, probe] = await Promise.all([
+        loadPublicAssetManifest().catch(() => null),
+        probeLocalEngineHost()
+      ]);
+      setManifest(mf);
+      setRealEngineAvailable(probe.available);
+      setSqliteFileHint(probe.sqliteFile ?? null);
+
+      const savedPref = getSavedEnginePreference();
+      const targetKind: EngineBackendKind =
+        probe.available && savedPref === 'real_local_engine'
+          ? 'real_local_engine'
+          : 'demo_fixture';
+      const rt = setActiveEngineKind(targetKind, false);
+      await initializeWithRuntime(rt, targetKind);
+    })();
+  }, [initializeWithRuntime]);
+
+  // Live SSE event subscription for Codex's real async JobRunner (turn_status / turn_committed / cg_exposed)
+  useEffect(() => {
+    if (!snapshot || !runtime.isRealEngine || snapshot.campaign_id.startsWith('cmp_')) return;
+    const cursor = snapshot.event_cursor ?? 0;
+    const unsub = runtime.subscribeEvents(snapshot.campaign_id, cursor, () => {
+      void refreshActiveCampaign(runtime, snapshot.campaign_id, true);
+    });
+    return () => unsub();
+  }, [runtime, snapshot?.campaign_id, runtime.isRealEngine, refreshActiveCampaign]);
+
+  // Safety fallback poll while an async generation job is active (in case SSE wakes late)
+  useEffect(() => {
+    if (!generatingTurnId || !snapshot || !runtime.isRealEngine) return;
+    const timer = window.setInterval(() => {
+      void refreshActiveCampaign(runtime, snapshot.campaign_id, true);
+    }, 1500);
+    return () => window.clearInterval(timer);
+  }, [generatingTurnId, snapshot, runtime, refreshActiveCampaign]);
+
+  // Re-sync authoritative state on app resume (never advances story time!)
+  useEffect(() => {
+    return subscribeAppLifecycle({
+      onResume: () => {
+        if (snapshot) {
+          void flushPendingExposures(runtime, snapshot.campaign_id);
+          if (runtime.isRealEngine) {
+            void refreshActiveCampaign(runtime, snapshot.campaign_id, true);
+          }
+        }
+      },
+      onBackground: () => undefined
+    });
+  }, [snapshot, runtime, flushPendingExposures, refreshActiveCampaign]);
+
+  const switchEngineKind = useCallback(
+    async (kind: EngineBackendKind) => {
+      if (kind === 'real_local_engine' && !realEngineAvailable) {
+        showToast('未检测到本地 SQLite 引擎宿主，当前使用公开夹具模式。');
+        return;
+      }
+      setBusy(true);
+      try {
+        const rt = setActiveEngineKind(kind);
+        await initializeWithRuntime(rt, kind);
+        showToast(
+          kind === 'real_local_engine' ? '已切至本地存档引擎' : '已切至离线演示模式'
+        );
+      } finally {
+        setBusy(false);
+      }
+    },
+    [realEngineAvailable, initializeWithRuntime, showToast]
+  );
+
+  const loadCampaign = useCallback(
+    async (campaignId: string, navigateToPlay = true) => {
+      setBusy(true);
+      setErrorBanner(null);
+      try {
+        await refreshActiveCampaign(runtime, campaignId, true);
+        await flushPendingExposures(runtime, campaignId);
+        if (navigateToPlay) setSection('play');
+      } finally {
+        setBusy(false);
+      }
+    },
+    [runtime, refreshActiveCampaign, flushPendingExposures]
+  );
+
+  const startNewCampaign = useCallback(
+    async (req: CreateCampaignRequest) => {
+      setBusy(true);
+      setErrorBanner(null);
+      try {
+        const snap = await runtime.createCampaign(req);
+        const [hist, brList, list] = await Promise.all([
+          runtime.getHistory(snap.campaign_id, snap.branch_id),
+          runtime.listBranches(snap.campaign_id),
+          runtime.listCampaigns()
+        ]);
+        setSnapshot(snap);
+        setBlocks(hist.blocks);
+        const effectiveCues = snap.approved_cues ?? hist.cues;
+        setCues(effectiveCues);
+        setBranches(brList);
+        setCampaigns(list);
+        setActiveCgCue(null);
+        setGeneratingTurnId(null);
+        setPendingUserInput(null);
+        shownCueIdsRef.current = new Set(effectiveCues.map((c) => c.cue_id));
+        setDraft('');
+        setSection('play');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : '开启新局失败');
+      } finally {
+        setBusy(false);
+      }
+    },
+    [runtime, showToast]
+  );
+
+  const dispatchCommand = useCallback(
+    async (
+      commandType: CommandType,
+      payload: Record<string, unknown> = {},
+      reuseOperationId?: string
+    ) => {
+      if (!snapshot) return false;
+      // Allow stop_generation even while async turn is generating!
+      if (busy && commandType !== 'stop_generation') return false;
+
+      setBusy(true);
+      setErrorBanner(null);
+
+      // Attach required target IDs automatically per Codex v0.2 strict schemas
+      const enrichedPayload: Record<string, unknown> = { ...payload };
+      if (
+        (commandType === 'confirm_decision_gm_roll' ||
+          commandType === 'choose_player_self_roll' ||
+          commandType === 'submit_player_roll' ||
+          commandType === 'cancel_decision') &&
+        !enrichedPayload.decision_id
+      ) {
+        const activeDecisionId =
+          snapshot.pending_decision?.decision_id ?? snapshot.pending_fate?.decision_id;
+        if (activeDecisionId) {
+          enrichedPayload.decision_id = activeDecisionId;
+        }
+      }
+      if (
+        (commandType === 'stop_generation' || commandType === 'regenerate_latest') &&
+        !enrichedPayload.turn_id
+      ) {
+        enrichedPayload.turn_id = generatingTurnId ?? snapshot.current_turn_id;
+      }
+
+      const cmd: PlayerCommand = {
+        operation_id: reuseOperationId ?? makeOpId(),
+        command_type: commandType,
+        campaign_id: snapshot.campaign_id,
+        branch_id: snapshot.branch_id,
+        turn_id: snapshot.current_turn_id,
+        expected_state_version: snapshot.state_version,
+        expected_session_revision: snapshot.session_revision,
+        payload: enrichedPayload
+      };
+
+      try {
+        const res = await runtime.submitCommand(snapshot.campaign_id, cmd);
+        if (!res.ok) {
+          if (res.error?.retryable) {
+            lastRetryableCmdRef.current = cmd;
+          }
+          setPendingUserInput(null);
+          setErrorBanner(res.error ?? null);
+          return false;
+        }
+
+        lastRetryableCmdRef.current = null;
+        if (res.async_accepted && res.turn_id) {
+          setGeneratingTurnId(res.turn_id);
+        } else {
+          setPendingUserInput(null);
+        }
+
+        if (res.snapshot) {
+          await refreshActiveCampaign(runtime, res.snapshot.campaign_id, true);
+          if (res.approved_cues && res.approved_cues.length > 0) {
+            inspectAndRevealCg(res.approved_cues);
+          }
+          if (res.idempotent_replay) {
+            showToast('已按原操作编号幂等恢复结果，未重复推进。');
+          }
+        }
+        return true;
+      } catch (err) {
+        setPendingUserInput(null);
+        throw err;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [snapshot, busy, generatingTurnId, runtime, refreshActiveCampaign, inspectAndRevealCg, showToast]
+  );
+
+  const sendInput = useCallback(async () => {
+    const clean = draft.trim();
+    if (!clean) return;
+    const mode = composerMode;
+    const type: CommandType = mode === 'ooc' ? 'ooc_question' : 'player_action';
+    lastSubmittedInputRef.current = { mode, text: clean };
+    setPendingUserInput({ mode, text: clean, startedAt: Date.now() });
+    const ok = await dispatchCommand(type, { text: clean });
+    if (ok) {
+      updateDraft('');
+      if (mode === 'ooc') setComposerMode('action');
+    } else {
+      setPendingUserInput(null);
+    }
+  }, [draft, composerMode, dispatchCommand, updateDraft]);
+
+  const sendQuickAction = useCallback(
+    async (text: string) => {
+      lastSubmittedInputRef.current = { mode: 'action', text };
+      setPendingUserInput({ mode: 'action', text, startedAt: Date.now() });
+      const ok = await dispatchCommand('player_action', { text });
+      if (!ok) setPendingUserInput(null);
+    },
+    [dispatchCommand]
+  );
+
+  const toggleAudioPlayback = useCallback(
+    async (trackId: string | null, bgmUrl: string | null) => {
+      if (!audioPlaying || prefs.audioMuted) {
+        const nextVol = prefs.audioVolume <= 0.01 ? 0.55 : prefs.audioVolume;
+        updatePrefs({ audioMuted: false, audioVolume: nextVol });
+        await audioEngine.unlockAndEnable(trackId, bgmUrl);
+        audioEngine.setVolumeAndMute(nextVol, false);
+        setAudioPlaying(true);
+      } else {
+        setAudioPlaying(false);
+        audioEngine.pauseAll();
+        updatePrefs({ audioMuted: true });
+      }
+    },
+    [audioPlaying, prefs.audioMuted, prefs.audioVolume, updatePrefs]
+  );
+
+  const setAudioVolumeFromSettings = useCallback(
+    async (val: number) => {
+      const clamped = Math.max(0, Math.min(1, val));
+      const muted = clamped <= 0.01;
+      updatePrefs({ audioVolume: clamped, audioMuted: muted });
+      if (muted) {
+        setAudioPlaying(false);
+        audioEngine.pauseAll();
+      } else {
+        const trackId = snapshot?.active_stage.bgm_asset_id ?? 'bgm_default';
+        const bgmUrl = manifest?.assets[trackId]?.url ?? null;
+        if (!audioPlaying) {
+          await audioEngine.unlockAndEnable(trackId, bgmUrl);
+          setAudioPlaying(true);
+        }
+        audioEngine.setVolumeAndMute(clamped, false);
+      }
+    },
+    [audioPlaying, manifest, snapshot?.active_stage.bgm_asset_id, updatePrefs]
+  );
+
+  const restoreLastInputToDraft = useCallback(() => {
+    const lastFromBlocks = [...blocks]
+      .reverse()
+      .find((b) => b.kind === 'player_action' || b.kind === 'ooc_question');
+    const restored =
+      lastSubmittedInputRef.current ??
+      (lastFromBlocks
+        ? {
+            mode: (lastFromBlocks.kind === 'ooc_question' ? 'ooc' : 'action') as 'action' | 'ooc',
+            text: lastFromBlocks.text
+          }
+        : null);
+    if (!restored?.text.trim()) {
+      showToast('未找到可恢复的上轮输入');
+      return;
+    }
+    setComposerMode(restored.mode);
+    updateDraft(restored.text);
+    setComposerFocusSeq((n) => n + 1);
+    showToast('已将上轮内容填回输入框，可修改后重新发送');
+  }, [blocks, updateDraft, showToast]);
+
+  const selectSpecialty = useCallback(
+    async (specialty: SpecialtyKey) => {
+      await dispatchCommand('select_specialty', { specialty_key: specialty, specialty });
+    },
+    [dispatchCommand]
+  );
+
+  const fastForward = useCallback(
+    async (minutes: number) => {
+      const ok = await dispatchCommand('fast_forward', { minutes, duration_minutes: minutes });
+      if (ok) {
+        showToast(minutes >= 720 ? '已快进至次日' : `已推进 ${minutes >= 60 ? `${minutes / 60} 小时` : `${minutes} 分钟`}`);
+      }
+      return ok;
+    },
+    [dispatchCommand, showToast]
+  );
+
+  const editFact = useCallback(
+    async (turnId: string, editedText: string) => {
+      const clean = editedText.trim();
+      if (!clean) return false;
+      const ok = await dispatchCommand('edit_fact', {
+        turn_id: turnId,
+        edited_text: clean,
+        text: clean
+      });
+      if (ok) {
+        showToast('已改写事实并另起支线');
+        setSection('play');
+      }
+      return ok;
+    },
+    [dispatchCommand, showToast]
+  );
+
+  const reviseExpression = useCallback(
+    async (turnId: string, revisedText: string) => {
+      const clean = revisedText.trim();
+      if (!clean) return false;
+      const ok = await dispatchCommand('revise_expression', {
+        turn_id: turnId,
+        revised_text: clean,
+        text: clean
+      });
+      if (ok) {
+        showToast('已修订该段措辞');
+        setSection('play');
+      }
+      return ok;
+    },
+    [dispatchCommand, showToast]
+  );
+
+  const renameCampaign = useCallback(
+    async (campaignId: string, nextTitle: string) => {
+      const clean = nextTitle.trim();
+      if (!clean) return false;
+      try {
+        await runtime.renameCampaign(campaignId, clean);
+        const list = await runtime.listCampaigns();
+        setCampaigns(list);
+        showToast('存档已重命名');
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/not supported|unknown|not a function|not allowed/i.test(msg)) {
+          showToast('当前引擎版本暂未开启重命名，待核心同步后即可使用');
+        } else {
+          showToast(msg || '重命名失败');
+        }
+        return false;
+      }
+    },
+    [runtime, showToast]
+  );
+
+  const deleteCampaign = useCallback(
+    async (campaignId: string) => {
+      try {
+        await runtime.deleteCampaign(campaignId);
+        const list = await runtime.listCampaigns();
+        setCampaigns(list);
+        if (snapshot?.campaign_id === campaignId) {
+          if (list.length > 0) {
+            await refreshActiveCampaign(runtime, list[0].campaign_id, false);
+          } else {
+            setSnapshot(null);
+            setBlocks([]);
+            setCues([]);
+            setBranches([]);
+            setGeneratingTurnId(null);
+            setPendingUserInput(null);
+          }
+        }
+        showToast('存档已删除');
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/not supported|unknown|not a function|not allowed/i.test(msg)) {
+          showToast('当前引擎版本暂未开启删除，待核心同步后即可使用');
+        } else {
+          showToast(msg || '删除失败');
+        }
+        return false;
+      }
+    },
+    [runtime, snapshot?.campaign_id, refreshActiveCampaign, showToast]
+  );
+
+  const retryFailedCommand = useCallback(async () => {
+    const pending = lastRetryableCmdRef.current;
+    if (pending) {
+      await dispatchCommand(pending.command_type, pending.payload, pending.operation_id);
+      return;
+    }
+    if (
+      snapshot &&
+      (snapshot.turn_phase === 'failed' || snapshot.turn_phase === 'stopped') &&
+      snapshot.allowed_commands.includes('regenerate_latest')
+    ) {
+      await dispatchCommand('regenerate_latest');
+      return;
+    }
+    if (snapshot) await loadCampaign(snapshot.campaign_id, false);
+  }, [dispatchCommand, loadCampaign, snapshot]);
+
+  const syncAfterConflict = useCallback(async () => {
+    if (!snapshot) return;
+    await loadCampaign(snapshot.campaign_id, false);
+    showToast('已同步至最新局面，未发送草稿仍保留在输入框中。');
+  }, [snapshot, loadCampaign, showToast]);
+
+  const recordCgDisplayed = useCallback(
+    async (cue: PresentationCue) => {
+      if (!snapshot) return;
+      const receipt: CgExposureReceipt = {
+        cue_id: cue.cue_id,
+        asset_id: cue.asset_id,
+        displayed_at: new Date().toISOString()
+      };
+      try {
+        await runtime.recordCgExposure(snapshot.campaign_id, receipt);
+        await refreshActiveCampaign(runtime, snapshot.campaign_id, false);
+      } catch {
+        try {
+          const raw = localStorage.getItem(PENDING_EXPOSURE_KEY);
+          const queue = raw
+            ? (JSON.parse(raw) as Array<{ campaignId: string; receipt: CgExposureReceipt }>)
+            : [];
+          queue.push({ campaignId: snapshot.campaign_id, receipt });
+          localStorage.setItem(PENDING_EXPOSURE_KEY, JSON.stringify(queue));
+        } catch {
+          // ignore
+        }
+      }
+    },
+    [snapshot, runtime, refreshActiveCampaign]
+  );
+
+  const saveReadingPosition = useCallback(
+    (blockId: string, offsetRatio = 0) => {
+      if (!snapshot) return;
+      void runtime.saveReadingCursor(snapshot.campaign_id, platform.deviceId, {
+        branch_id: snapshot.branch_id,
+        block_id: blockId,
+        offset_ratio: offsetRatio,
+        block_offset: 0,
+        updated_at: new Date().toISOString()
+      });
+    },
+    [snapshot, runtime, platform.deviceId]
+  );
+
+  const saveModelSettings = useCallback(
+    async (input: SaveModelConfigInput) => {
+      try {
+        const saved = await runtime.saveModelConfig(input);
+        setModelConfig(saved);
+        const builtin = await runtime.getBuiltinModelStatus();
+        setBuiltinModel(builtin);
+        showToast('模型设置已保存');
+        return saved;
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : '保存模型配置失败');
+        return null;
+      }
+    },
+    [runtime, showToast]
+  );
+
+  const useBuiltinModel = useCallback(async () => {
+    try {
+      const saved = await runtime.activateBuiltinModel();
+      setModelConfig(saved);
+      const builtin = await runtime.getBuiltinModelStatus();
+      setBuiltinModel(builtin);
+      showToast(`已启用${builtin.label || '内置体验模型'}`);
+      return saved;
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '启用内置模型失败');
+      return null;
+    }
+  }, [runtime, showToast]);
+
+  const testModelSettings = useCallback(
+    async (override?: SaveModelConfigInput) => {
+      return runtime.testModelConnection(override);
+    },
+    [runtime]
+  );
+
+  const listAvailableModels = useCallback(
+    async (input: ListModelsInput) => {
+      return runtime.listAvailableModels(input);
+    },
+    [runtime]
+  );
+
+  const triggerExternalConflictDemo = useCallback(() => {
+    if (!snapshot || runtime.isRealEngine) return;
+    const ctrl = getDemoFaultController();
+    const res = ctrl.simulateExternalBranchSwitch(snapshot.campaign_id);
+    if (res) {
+      showToast(
+        `已模拟另一端切至新支线（session_revision → ${res.sessionRevision}）。此刻提交草稿将触发双版本冲突保护。`
+      );
+    }
+  }, [snapshot, runtime.isRealEngine, showToast]);
+
+  const exportArchiveJson = useCallback(
+    async (passphrase?: string) => {
+      if (!snapshot) return null;
+      const bundle = await runtime.exportSaveArchive(
+        snapshot.campaign_id,
+        passphrase?.trim() ? { passphrase: passphrase.trim() } : undefined
+      );
+      return JSON.stringify(bundle, null, 2);
+    },
+    [snapshot, runtime]
+  );
+
+  const exportNovelMd = useCallback(async () => {
+    if (!snapshot) return null;
+    return runtime.exportNovelMarkdown(snapshot.campaign_id, snapshot.branch_id);
+  }, [snapshot, runtime]);
+
+  const importArchiveJson = useCallback(
+    async (rawJson: string, passphrase?: string) => {
+      try {
+        const parsed = JSON.parse(rawJson);
+        const rep = await runtime.importSaveArchive(
+          parsed,
+          passphrase?.trim() ? { passphrase: passphrase.trim() } : undefined
+        );
+        if (rep.ok && rep.imported_campaign_id) {
+          await loadCampaign(rep.imported_campaign_id, true);
+        }
+        showToast(rep.message);
+        return rep;
+      } catch {
+        const err = { ok: false, message: 'JSON 无法解析，原存档未受影响。', warnings: [] };
+        showToast(err.message);
+        return err;
+      }
+    },
+    [runtime, loadCampaign, showToast]
+  );
+
+  return {
+    platform,
+    runtime,
+    engineKind,
+    realEngineAvailable,
+    sqliteFileHint,
+    switchEngineKind,
+    section,
+    setSection,
+    manifest,
+    campaigns,
+    snapshot,
+    blocks,
+    cues,
+    branches,
+    modelConfig,
+    builtinModel,
+    prefs,
+    updatePrefs,
+    draft,
+    updateDraft,
+    composerMode,
+    setComposerMode,
+    busy: busy || Boolean(generatingTurnId),
+    isGenerating: Boolean(generatingTurnId),
+    pendingUserInput,
+    errorBanner,
+    setErrorBanner,
+    toastMessage,
+    showToast,
+    activeCgCue,
+    setActiveCgCue,
+    galleryCgAssetId,
+    setGalleryCgAssetId,
+    audioPlaying,
+    toggleAudioPlayback,
+    setAudioVolumeFromSettings,
+    composerFocusSeq,
+    restoreLastInputToDraft,
+    loadCampaign,
+    startNewCampaign,
+    renameCampaign,
+    deleteCampaign,
+    dispatchCommand,
+    sendInput,
+    sendQuickAction,
+    selectSpecialty,
+    fastForward,
+    editFact,
+    reviseExpression,
+    retryFailedCommand,
+    syncAfterConflict,
+    recordCgDisplayed,
+    saveReadingPosition,
+    saveModelSettings,
+    useBuiltinModel,
+    testModelSettings,
+    listAvailableModels,
+    triggerExternalConflictDemo,
+    exportArchiveJson,
+    exportNovelMd,
+    importArchiveJson
+  };
+}
+
+export type GameSessionController = ReturnType<typeof useGameSession>;

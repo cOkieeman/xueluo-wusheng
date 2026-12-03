@@ -1,0 +1,157 @@
+import { describe, expect, it } from "vitest";
+
+import { StoryDateSchema } from "@xueluo/contracts/internal";
+import type { CalendarMilestone, WorldEvent, WorldState } from "@xueluo/contracts/internal";
+import {
+  addStoryDays, advanceStoryClock, calendarDue, calendarFor, calendarHas, compareStoryMoments,
+  defaultSceneWeather, getStoryMoment, mayMeetPianpian, nextCalendarDeadline, storyDate, storyMoment,
+} from "../../packages/engine/src/domain/calendar.js";
+import { openingState, reduceEvent, reduceEvents } from "../../packages/engine/src/domain/reducer.js";
+
+function at(month: number, day: number, hour: number, state: WorldState = openingState()): WorldState {
+  const target = storyMoment(month, day, hour);
+  return advanceStoryClock(state, compareStoryMoments(target, getStoryMoment(state)));
+}
+
+const happened = (milestone: CalendarMilestone, occurred_at?: ReturnType<typeof storyMoment>): WorldEvent =>
+  ({ type: "calendar_milestone", milestone, ...(occurred_at ? { occurred_at } : {}) });
+
+function onset(month = 3, day = 6): WorldState {
+  return reduceEvent(at(month, day, 8), { type: "calendar_milestone", milestone: "doduo_onset", basis: "independent_onset" });
+}
+
+describe("R25 actual story dates and transitions", () => {
+  it("uses the 1649 Qing lunar month lengths, including the short third month", () => {
+    expect(addStoryDays(storyDate(2, 29), 1)).toEqual(storyDate(2, 30));
+    expect(addStoryDays(storyDate(2, 30), 1)).toEqual(storyDate(3, 1));
+    expect(addStoryDays(storyDate(3, 29), 1)).toEqual(storyDate(4, 1));
+    expect(addStoryDays(storyDate(4, 1), -1)).toEqual(storyDate(3, 29));
+    expect(StoryDateSchema.safeParse({ year: 1649, month: 3, day: 30 }).success).toBe(false);
+  });
+
+  it("replays legacy minute-only events exactly and anchors a new event once", () => {
+    const opening = openingState();
+    const legacy = reduceEvents(opening, [{ type: "time_elapsed", minutes: 361 }]);
+    expect(legacy).toEqual({ ...opening, elapsed_minutes: 361 });
+    expect(getStoryMoment(legacy)).toEqual({ date: storyDate(2, 11), minute_of_day: 1 });
+    const next = reduceEvent(legacy, { type: "story_time_advanced", minutes: 119 });
+    expect(next.scene).toMatchObject({ lunar_date: "顺治六年二月十一", time_of_day: "凌晨" });
+    expect(getStoryMoment(next)).toEqual(storyMoment(2, 11, 2));
+    expect(next.elapsed_minutes).toBe(480);
+    expect(getStoryMoment(reduceEvent(next, { type: "story_time_advanced", minutes: 60 }))).toEqual(storyMoment(2, 11, 3));
+  });
+
+  it("keeps default dates as candidates and preserves clear snow and encounter windows", () => {
+    const pending = nextCalendarDeadline(openingState());
+    expect(pending?.milestone).toBe("player_first_sleep");
+    const beforeD0 = at(3, 6, 17);
+    expect(calendarHas(beforeD0, "doduo_onset")).toBe(false);
+    expect(calendarDue(beforeD0).some(({ milestone }) => milestone === "report_sent")).toBe(false);
+    expect(defaultSceneWeather(at(2, 13, 19))).toBe("snowing");
+    expect(defaultSceneWeather(at(2, 14, 12))).toBe("snowing");
+    expect(defaultSceneWeather(at(2, 15, 6))).toBe("snow_on_ground");
+    const temple = { ...at(2, 11, 10), location: "pox_temple" as const };
+    expect(mayMeetPianpian(temple)).toBe(true);
+    expect(mayMeetPianpian(at(2, 13, 10, temple))).toBe(false);
+    expect(mayMeetPianpian(at(2, 11, 10))).toBe(false);
+  });
+
+  it("recalculates the chain from the actual onset and separates sending, receiving, and execution", () => {
+    const start = onset(3, 27);
+    expect(calendarFor(start).milestones.doduo_onset).toEqual(storyMoment(3, 27, 8));
+    const dayOne = at(3, 28, 18, start);
+    expect(calendarDue(dayOne).some(({ milestone }) => milestone === "report_sent")).toBe(true);
+    expect(calendarHas(dayOne, "report_sent")).toBe(false);
+    expect(() => reduceEvent(dayOne, happened("report_received"))).toThrow();
+    const sent = reduceEvent(dayOne, happened("report_sent"));
+    expect(calendarHas(sent, "report_sent")).toBe(true);
+    expect(calendarHas(sent, "report_received")).toBe(false);
+    const dayFour = at(4, 2, 10, sent);
+    const reply = reduceEvents(dayFour, [happened("report_received"), happened("return_order_sent")]);
+
+    const seventhMorning = at(4, 5, 9, reply);
+    expect(() => reduceEvent(seventhMorning, happened("return_order_received"))).toThrow();
+    const received = reduceEvent(at(4, 5, 14, seventhMorning), happened("return_order_received"));
+    expect(calendarHas(received, "courtyard_notified")).toBe(false);
+    expect(() => reduceEvent(received, happened("courtyard_rules_enforced"))).toThrow();
+    const eighth = at(4, 6, 9, received);
+    expect(calendarDue(eighth).some(({ milestone }) => milestone === "chunxing_questioned")).toBe(false);
+    expect(() => reduceEvent(eighth, happened("chunxing_questioned"))).toThrow();
+    expect(calendarHas(eighth, "courtyard_rules_enforced")).toBe(false);
+    expect(() => reduceEvent(eighth, happened("chunxing_statement"))).toThrow();
+  });
+
+  it("keeps a delayed dispatch in transit until the actual journey can finish", () => {
+    const started = onset();
+    const sent = reduceEvent(at(3, 11, 18, started), happened("report_sent"));
+    const early = at(3, 12, 12, sent);
+    expect(() => reduceEvent(early, happened("report_received"))).toThrow();
+    expect(calendarDue(early).some(({ milestone }) => milestone === "report_received")).toBe(false);
+    const delivered = at(3, 14, 11, early);
+    expect(calendarDue(delivered).some(({ milestone }) => milestone === "report_received")).toBe(true);
+    expect(calendarHas(reduceEvent(delivered, happened("report_received")), "report_received")).toBe(true);
+  });
+
+  it("requires an actual pre-existing crack and chooses its site only once, at the move", () => {
+    const early = { ...at(2, 14, 12), location: "prince_residence" as const };
+    const examined = reduceEvent(early, { type: "wall_discovered" });
+    const present = at(2, 18, 12, early);
+    const records = [happened("pianpian_old_clothes_obtained", storyMoment(2, 11, 9)),
+      happened("pianpian_cost_taken", storyMoment(2, 13, 18)), happened("pianpian_illness_reported", storyMoment(2, 16, 9)), happened("pianpian_initial_exam", storyMoment(2, 16, 12)), happened("pianpian_courtyard_moved")];
+    expect(calendarFor(reduceEvents(present, records)).wall.site).toBe("courtyard");
+    expect(calendarFor(reduceEvents(at(2, 18, 12, examined), records)).wall.site).toBe("main_residence");
+    expect(() => reduceEvent(present, happened("courtyard_crack_blocked"))).toThrow();
+  });
+
+  it("distinguishes sick first admission from waiting outside to recover", () => {
+    const gate = at(2, 11, 8);
+    const sick = reduceEvent(gate, { type: "scene_moved", method: "sick_entry", location: "lumberyard" });
+    expect(calendarFor(sick).first_entry).toEqual({ method: "sick_entry", occurred_at: storyMoment(2, 11, 8) });
+    expect(() => reduceEvent(gate, { type: "scene_moved", method: "travel", location: "lumberyard" })).toThrow();
+    const started = onset();
+    const lastAllowed = reduceEvent(at(3, 13, 16, started), { type: "scene_moved", method: "recovered_entry", location: "city_street" });
+    expect(calendarFor(lastAllowed).first_entry?.occurred_at).toEqual(storyMoment(3, 13, 16));
+    expect(() => reduceEvent(at(3, 14, 9, started), { type: "scene_moved", method: "recovered_entry", location: "city_street" })).toThrow();
+  });
+
+  it("keeps plan interruption, actual hanging appointment, and old cost independent", () => {
+    const dayEleven = reduceEvent(at(2, 11, 9), happened("pianpian_old_clothes_obtained"));
+    const paused = reduceEvent(at(2, 13, 16, dayEleven), happened("pianpian_plan_paused"));
+    const dusk = at(2, 13, 18, paused);
+    expect(calendarDue(dusk).some(({ milestone }) => milestone === "pianpian_cost_taken")).toBe(false);
+    expect(() => reduceEvent(dusk, happened("pianpian_cost_taken"))).toThrow();
+
+    const action = reduceEvent(at(2, 13, 18, dayEleven), happened("pianpian_cost_taken"));
+    const night = at(2, 15, 20, action);
+    const performance = reduceEvents(night, [
+      happened("flower_festival_feast"), happened("pianpian_danced"), happened("pianpian_summons_sent"),
+      happened("pianpian_plan_paused"),
+    ]);
+    expect(calendarHas(performance, "pianpian_cost_taken")).toBe(true);
+    expect(calendarHas(performance, "pianpian_summons_attended")).toBe(false);
+    expect(() => reduceEvent(performance, happened("pianpian_original_action_completed"))).toThrow();
+  });
+
+  it("requires a prior established person before identifying a voice behind the wall", () => {
+    const outside = { ...at(2, 11, 10), location: "courtyard_outer_wall" as const };
+    expect(() => reduceEvent(outside, { type: "scene_contact", mode: "behind_wall" })).toThrow("voice");
+    const anonymous = reduceEvent(outside, { type: "scene_contact", mode: "unknown_voice" });
+    expect(anonymous.identity_known).toBe(false);
+    const temple = { ...at(2, 11, 10), location: "pox_temple" as const };
+    const seen = reduceEvent(temple, { type: "scene_contact", mode: "face_to_face" });
+    const moved = reduceEvent(seen, { type: "scene_moved", method: "travel", location: "courtyard_outer_wall" });
+    expect(moved.identity_known).toBe(false);
+    const recognized = reduceEvent(moved, { type: "scene_contact", mode: "behind_wall" });
+    expect(recognized).toMatchObject({ identity_known: true, visibility: "behind_wall" });
+  });
+  it("stores the actual sachet holder separately from permission to deliver", () => {
+    const day = at(2, 17, 9);
+    expect(calendarFor(day).sachet.held_by).toBe("pianpian");
+    const safekept = reduceEvent(day, { type: "sachet_transfer", from: "pianpian", to: "laolintou", intent: "hold" });
+    expect(calendarFor(safekept).sachet).toMatchObject({ held_by: "laolintou", intent: "hold" });
+    expect(() => reduceEvent(safekept, { type: "sachet_transfer", from: "laolintou", to: "player", intent: "deliver_to_player" })).toThrow();
+    const returned = reduceEvent(safekept, { type: "sachet_transfer", from: "laolintou", to: "pianpian", intent: "return_to_pianpian" });
+    const given = reduceEvent(returned, { type: "sachet_transfer", from: "pianpian", to: "player", intent: "deliver_to_player" });
+    expect(calendarFor(given).sachet.held_by).toBe("player");
+  });
+});

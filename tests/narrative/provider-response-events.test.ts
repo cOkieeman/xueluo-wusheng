@@ -1,0 +1,81 @@
+import { describe, expect, it, vi } from "vitest";
+import type { NarrativeProposal, StoryContext } from "@xueluo/contracts/internal";
+import type { HttpRequest } from "@xueluo/contracts/ports";
+import { internalFixtures } from "../../packages/contracts/src/fixtures/internal.js";
+import { approveNarrative } from "../../packages/engine/src/domain/narrative.js";
+import { createModelNarrator } from "../../packages/engine/src/narrative/index.js";
+import { createModelService } from "../../packages/engine/src/providers/index.js";
+import { createStoryIndex } from "../../packages/engine/src/retrieval/index.js";
+import { memorySecrets, storySource } from "../support/game.js";
+
+const gate = internalFixtures.S01;
+const context: StoryContext = {
+  story_version: "v19.0", campaign_id: "c", branch_id: "b", turn_id: "t", generation_attempt_id: "g",
+  state_version: 0, session_revision: 0, history: [], state: gate.initial_state,
+  command: { ...gate.commands[0]!, command_type: "player_action", payload: { text: "我走向查验桌。" } },
+};
+const question = "姓名是什么？";
+const shorthand = { type: "npc_question_pending", question_from: "last_dialogue" };
+const pending = { type: "npc_question_pending", question } as const;
+const statement = [{ kind: "narration", text: "官差立在案边。" }] satisfies NarrativeProposal["blocks"];
+const dialogue = [{ kind: "dialogue", speaker: "guard", text: question }] satisfies NarrativeProposal["blocks"];
+
+async function runWriterAndExtractor(blocks: NarrativeProposal["blocks"], forms: unknown[], current = context) {
+  const prompts: { system: string; user: string }[] = [];
+  const http = { request: vi.fn(async (req: HttpRequest) => {
+    const { messages } = JSON.parse(req.body!) as { messages: { content: string }[] };
+    prompts.push({ system: messages[0]!.content, user: messages[1]!.content });
+    const body = prompts.length === 1 ? { blocks } : forms[Math.min(prompts.length - 2, forms.length - 1)];
+    return { status: 200, headers: {}, text: JSON.stringify({ choices: [{
+      finish_reason: "stop", message: { content: JSON.stringify(body) },
+    }] }) };
+  }) };
+  const service = createModelService(http, memorySecrets());
+  const settings = await service.save({ provider: "openai_compatible", model: "test-forms", base_url: "https://example.test", api_key: "fixture-only-key" }, null);
+  const narrator = createModelNarrator(service, createStoryIndex(storySource), async () => settings);
+  const result = narrator.propose(current, undefined, proposal => { approveNarrative(current, proposal); });
+  return { prompts, result };
+}
+
+describe("model response-point copies in the events array", () => {
+  it.each([
+    [shorthand, shorthand], [shorthand, pending], [pending, shorthand], [pending, pending],
+  ])("keeps the grounded question and commits without retrying for a redundant pending point", async (response, copy) => {
+    const { result, prompts } = await runWriterAndExtractor(dialogue, [{ events: [copy], response_point: response }]);
+    await expect(result).resolves.toEqual({ blocks: dialogue, events: [], response_point: pending, sources: [] });
+    expect(prompts).toHaveLength(2);
+  });
+
+  it("replays the isolated S02 table response without inventing an event for Pianpian's question", async () => {
+    const current: StoryContext = { ...context, state: internalFixtures.S02.initial_state,
+      command: { ...context.command, command_type: "player_action", payload: { text: "我问她冷不冷。" } } };
+    const question = "你怎么想起来看我了？";
+    const blocks = [{ kind: "dialogue", speaker: "pianpian", text: question }] satisfies NarrativeProposal["blocks"];
+    const { result, prompts } = await runWriterAndExtractor(blocks, [{ events: [shorthand], response_point: shorthand }], current);
+    await expect(result).resolves.toEqual({ blocks, events: [], response_point: { type: "npc_question_pending", question }, sources: [] });
+    expect(prompts).toHaveLength(2);
+  });
+
+  it.each(["free_action", "continue_allowed"] as const)("drops only the copy of %s while preserving real events", async type => {
+    const response_point = { type };
+    const event = { type: "story_time_advanced", minutes: 2 };
+    const { result, prompts } = await runWriterAndExtractor(statement, [{ events: [response_point, event], response_point }]);
+    await expect(result).resolves.toMatchObject({ events: [event], response_point });
+    expect(prompts).toHaveLength(2);
+  });
+
+  it.each([
+    { type: "npc_question_pending", question: "不同的问句？" },
+    { ...pending, private_marker: "UNTRUSTED Extra Content" },
+    { type: "UNTRUSTED_Event_Identifier" },
+  ])("rejects mismatched and malformed entries and gives a precise, sanitized extractor correction", async entry => {
+    const { result, prompts } = await runWriterAndExtractor(dialogue, [{ events: [entry], response_point: pending }]);
+    await expect(result).rejects.toMatchObject({ code: "INVALID_PROPOSAL", internalReason: expect.stringContaining("$.events[0].type=invalid_union_discriminator") });
+    expect(prompts).toHaveLength(4);
+    expect(prompts[2]!.system).toContain("npc_question_pending、free_action、continue_allowed 只能放在顶层 response_point");
+    expect(prompts[2]!.system).toContain("event_choices");
+    expect(prompts[2]!.system).toContain("events: []");
+    expect(prompts[2]!.system).not.toContain("UNTRUSTED");
+    expect(prompts[2]!.user).toBe(prompts[1]!.user);
+  });
+});

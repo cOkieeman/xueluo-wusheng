@@ -1,0 +1,792 @@
+/* Shells: Editorial Title Screen, macOS-fresh PC Shell (Fantareal frame), Meiju-inspired 3-state Mobile APK Shell */
+
+/* === 1. Editorial Title View (卷首) === */
+.title-screen {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: block;
+  background: var(--bg-paper);
+}
+
+.title-hero {
+  position: relative;
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+  gap: 36px;
+  align-items: center;
+  padding: clamp(32px, 4.5vw, 52px) clamp(24px, 5vw, 64px);
+  background: var(--stage-pine-deep);
+  color: var(--stage-ink-text);
+  overflow: hidden;
+  border-bottom: 1px solid rgba(223, 196, 146, 0.24);
+}
+
+/* Subtle concentric ink-pine rings echoing 《翩翩集》 hero texture */
+.title-hero-rings {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 18% 82%, transparent 24%, rgba(223, 196, 146, 0.045) 24.4%, transparent 25%),
+    radial-gradient(circle at 18% 82%, transparent 38%, rgba(223, 196, 146, 0.04) 38.4%, transparent 39%),
+    radial-gradient(circle at 18% 82%, transparent 54%, rgba(223, 196, 146, 0.03) 54.4%, transparent 55%),
+    radial-gradient(circle at 76% 45%, rgba(244, 238, 224, 0.07) 0%, transparent 56%);
+}
+
+.title-hero-copy {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 520px;
+}
+
+.title-seal-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--stage-brass);
+  font-size: 13px;
+  letter-spacing: 0.14em;
+}
+
+.title-main-heading {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(42px, 5.2vw, 62px);
+  font-weight: 400;
+  line-height: 1.12;
+  letter-spacing: 0.12em;
+  color: #F4EFE4;
+}
+
+.title-lead {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  line-height: 1.9;
+  color: rgba(240, 234, 224, 0.84);
+}
+
+.title-cta-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 11px;
+  padding-top: 6px;
+}
+
+.title-btn-dark-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: var(--radius-control);
+  border: 1px solid rgba(223, 196, 146, 0.38);
+  background: rgba(24, 39, 30, 0.56);
+  color: var(--stage-ink-text);
+  font-size: 13.5px;
+  font-weight: 500;
+  transition: all var(--dur-fast) var(--ease-mac);
+}
+
+.title-btn-dark-ghost:hover {
+  border-color: var(--stage-brass);
+  background: rgba(34, 56, 43, 0.84);
+}
+
+/* Mounted scroll artwork showcase on right side of hero */
+.title-artwork-frame {
+  position: relative;
+  z-index: 2;
+  padding: 12px;
+  background: rgba(16, 28, 21, 0.88);
+  border: 1px solid rgba(223, 196, 146, 0.34);
+  border-radius: var(--radius-artwork);
+  box-shadow: var(--shadow-mac-lg);
+}
+
+.title-artwork-inner {
+  position: relative;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  border: 1px solid rgba(223, 196, 146, 0.18);
+  background: var(--stage-pine);
+}
+
+.title-artwork-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.title-artwork-scrim {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 28px 16px 12px;
+  background: linear-gradient(to top, rgba(14, 24, 18, 0.84), transparent);
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 12px;
+  color: rgba(240, 234, 224, 0.86);
+}
+
+/* Lower Xuan-Paper Section: Saved Campaigns & Parallel Checkpoints */
+.title-body {
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 32px clamp(20px, 4vw, 48px) calc(44px + var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.title-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--hairline-strong);
+}
+
+.title-section-heading {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  letter-spacing: 0.04em;
+}
+
+.title-section-note {
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.checkpoint-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.checkpoint-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 18px 20px;
+  text-align: left;
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--hairline-strong);
+  background: var(--bg-surface);
+  transition:
+    border-color var(--dur-fast) var(--ease-mac),
+    transform var(--dur-fast) var(--ease-mac),
+    background-color var(--dur-fast) var(--ease-mac);
+}
+
+.checkpoint-item:hover {
+  border-color: var(--brass);
+  background: var(--bg-surface-hover);
+  transform: translateY(-1px);
+}
+
+.checkpoint-item-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.checkpoint-item-title {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.checkpoint-tag-pill {
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--brass-soft);
+  color: var(--brass);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.save-title-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.save-active-pill {
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--brass-soft);
+  color: var(--brass);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.checkpoint-item-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--ink-secondary);
+}
+
+/* === 2. Desktop Shell (Fantareal PC-HuskarUI frame × macOS commercial freshness) === */
+.desktop-shell {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-paper);
+  overflow: hidden;
+}
+
+.desktop-topbar {
+  flex-shrink: 0;
+  height: 46px;
+  padding: 0 12px 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: var(--bg-chrome);
+  backdrop-filter: blur(20px) saturate(135%);
+  border-bottom: 1px solid var(--hairline);
+  z-index: 20;
+  user-select: none;
+}
+
+.desktop-topbar.is-electron {
+  -webkit-app-region: drag;
+}
+
+.desktop-topbar.is-electron button,
+.desktop-topbar.is-electron input,
+.desktop-topbar.is-electron a {
+  -webkit-app-region: no-drag;
+}
+
+.win-controls-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 6px;
+  padding-left: 10px;
+  border-left: 1px solid var(--hairline-strong);
+  -webkit-app-region: no-drag;
+}
+
+.win-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-secondary);
+  transition:
+    background-color var(--dur-fast) var(--ease-mac),
+    color var(--dur-fast) var(--ease-mac);
+}
+
+.win-ctrl-btn:hover {
+  background: var(--pine-accent-soft);
+  color: var(--ink-primary);
+}
+
+.win-ctrl-btn.is-close:hover {
+  background: #B94433;
+  color: #FBF9F4;
+}
+
+.desktop-topbar-left,
+.desktop-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.desktop-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  letter-spacing: 0.08em;
+}
+
+.desktop-brand-mark svg {
+  color: var(--brass);
+}
+
+.desktop-scene-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 12px;
+  border-left: 1px solid var(--hairline-strong);
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+
+.desktop-scene-crumb strong {
+  color: var(--ink-primary);
+  font-weight: 500;
+}
+
+.desktop-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+/* Collapsible Left Navigation Rail (Fantareal structural lineage, macOS precision) */
+.desktop-rail {
+  flex-shrink: 0;
+  width: 204px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 12px 10px;
+  background: var(--bg-rail);
+  border-right: 1px solid var(--hairline);
+  transition: width 240ms var(--ease-mac);
+  overflow: hidden;
+}
+
+.desktop-rail.is-collapsed {
+  width: 62px;
+}
+
+.desktop-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.desktop-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: 40px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-align: left;
+  transition:
+    background-color var(--dur-fast) var(--ease-mac),
+    color var(--dur-fast) var(--ease-mac);
+}
+
+.desktop-nav-item:hover {
+  background: var(--pine-accent-soft);
+  color: var(--ink-primary);
+}
+
+.desktop-nav-item.is-active {
+  background: var(--pine-accent);
+  color: var(--pine-accent-ink);
+}
+
+.desktop-rail.is-collapsed .desktop-nav-item {
+  justify-content: center;
+  padding: 0;
+}
+
+.desktop-rail-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
+}
+
+.desktop-status-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  font-size: 12px;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.desktop-rail.is-collapsed .desktop-status-pill {
+  justify-content: center;
+  padding: 8px 0;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--brass);
+}
+
+.status-dot.is-ready {
+  background: #3E8E5A;
+}
+
+/* Main Desktop Workspace */
+.desktop-workspace {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.workspace-pane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.is-hidden-pane {
+  display: none !important;
+}
+
+/* Dual-pane Play Split: Left Stage + Right Novel Sheet */
+.desktop-play-split {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.desktop-stage-pane {
+  width: 39%;
+  min-width: 300px;
+  max-width: 540px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--hairline-strong);
+  transition:
+    width 280ms var(--ease-mac),
+    min-width 280ms var(--ease-mac),
+    opacity 220ms var(--ease-mac);
+  overflow: hidden;
+}
+
+.desktop-stage-pane.is-resizing {
+  transition: none;
+}
+
+.desktop-stage-pane.is-hidden {
+  width: 0;
+  min-width: 0;
+  border-right: none;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.desktop-split-handle {
+  position: relative;
+  width: 6px;
+  margin-left: -3px;
+  margin-right: -3px;
+  flex-shrink: 0;
+  cursor: col-resize;
+  z-index: 12;
+  user-select: none;
+  touch-action: none;
+}
+
+.desktop-split-handle::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  background: transparent;
+  transition: background-color var(--dur-fast) var(--ease-mac);
+}
+
+.desktop-split-handle:hover::after,
+.desktop-split-handle.is-dragging::after {
+  background: var(--brass);
+}
+
+.desktop-reader-pane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-paper);
+}
+
+/* === 3. Mobile APK Shell (Meiju full-stage presence × 3-state draggable Xuan-paper scroll) === */
+.mobile-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--stage-pine-deep);
+  display: flex;
+  flex-direction: column;
+}
+
+.mobile-topbar {
+  position: relative;
+  z-index: 30;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: calc(10px + var(--safe-top)) 14px 10px;
+  background: rgba(19, 32, 24, 0.72);
+  backdrop-filter: blur(18px);
+  border-bottom: 1px solid rgba(223, 196, 146, 0.18);
+  color: var(--stage-ink-text);
+  transition: padding 220ms var(--ease-mac);
+}
+
+.mobile-topbar.is-compact {
+  padding: calc(6px + var(--safe-top)) 12px 6px;
+}
+
+.mobile-topbar.is-compact .mobile-scene-sub {
+  display: none;
+}
+
+.mobile-topbar.on-paper {
+  background: var(--bg-chrome);
+  color: var(--ink-primary);
+  border-bottom-color: var(--hairline);
+}
+
+.mobile-scene-pill {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.mobile-scene-loc {
+  font-family: var(--font-serif);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mobile-scene-sub {
+  font-size: 11px;
+  opacity: 0.76;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mobile-stage-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+/* 3-State Xuan-Paper Scroll Sheet over the full-bleed stage */
+.mobile-scroll-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--keyboard-height);
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-paper);
+  color: var(--ink-primary);
+  border-top-left-radius: 18px;
+  border-top-right-radius: 18px;
+  border-top: 1px solid var(--brass-border);
+  box-shadow: 0 -10px 36px rgba(10, 18, 13, 0.34);
+  transition:
+    top 300ms var(--ease-mac),
+    bottom 180ms var(--ease-mac),
+    border-radius 240ms var(--ease-mac);
+  overflow: hidden;
+}
+
+.mobile-scroll-sheet.is-dragging {
+  transition: none;
+}
+
+.mobile-scroll-sheet.state-balanced {
+  top: calc(36% + var(--safe-top));
+}
+
+.mobile-scroll-sheet.state-reading {
+  top: calc(52px + var(--safe-top));
+  border-top-left-radius: 10px;
+  border-top-right-radius: 10px;
+}
+
+.mobile-scroll-sheet.state-gaze {
+  top: calc(100% - 76px - var(--safe-bottom));
+}
+
+.mobile-sheet-header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 14px 6px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--bg-paper);
+  touch-action: none;
+}
+
+.mobile-sheet-grabber-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 52px;
+  min-height: 38px;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 12px;
+}
+
+.mobile-grabber-bar {
+  width: 34px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--hairline-strong);
+}
+
+.mobile-sheet-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mobile-sheet-mode-btn {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--hairline-strong);
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.mobile-sheet-mode-btn.is-active {
+  background: var(--pine-accent);
+  border-color: var(--pine-accent);
+  color: var(--pine-accent-ink);
+}
+
+.mobile-page-host {
+  position: relative;
+  z-index: 20;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-paper);
+}
+
+/* Mobile Slide-over Navigation Drawer */
+.mobile-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(12, 21, 16, 0.56);
+  backdrop-filter: blur(6px);
+  display: flex;
+  justify-content: flex-end;
+  animation: fadeInSoft 180ms ease;
+}
+
+.mobile-drawer {
+  width: min(82vw, 310px);
+  height: 100%;
+  padding: calc(18px + var(--safe-top)) 16px calc(24px + var(--safe-bottom));
+  background: var(--bg-paper);
+  border-left: 1px solid var(--hairline-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.mobile-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+/* Floating macOS Toast */
+.mac-toast {
+  position: fixed;
+  left: 50%;
+  top: calc(62px + var(--safe-top));
+  transform: translateX(-50%);
+  z-index: 100;
+  max-width: min(90vw, 480px);
+  padding: 10px 18px;
+  border-radius: var(--radius-pill);
+  background: var(--stage-pine);
+  border: 1px solid rgba(223, 196, 146, 0.34);
+  color: var(--stage-ink-text);
+  font-size: 13px;
+  line-height: 1.45;
+  box-shadow: var(--shadow-mac-md);
+  animation: fadeInSoft 200ms var(--ease-mac);
+  pointer-events: none;
+}
+
+@media (max-width: 860px) {
+  .title-hero {
+    grid-template-columns: 1fr;
+    gap: 24px;
+    padding: 28px 20px;
+  }
+  .checkpoint-list {
+    grid-template-columns: 1fr;
+  }
+}

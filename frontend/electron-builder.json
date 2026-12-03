@@ -1,0 +1,40 @@
+{
+  "appId": "com.xueluo.silent-snow",
+  "productName": "雪落无声",
+  "asar": false,
+  "directories": {
+    "output": "release"
+  },
+  "files": [
+    "dist/**/*",
+    "dist-electron/**/*",
+    "electron/main.mjs",
+    "electron/preload.cjs",
+    "electron/icon.png",
+    "electron/icon.ico",
+    "electron/builtin-model*.json",
+    "server/modelListFetcher.mjs",
+    "server/builtinModelLoader.mjs",
+    "package.json",
+    "!node_modules/**"
+  ],
+  "extraResources": [
+    {
+      "from": "../哀鸿·雪落无声_v19.0",
+      "to": "哀鸿·雪落无声_v19.0",
+      "filter": ["**/*"]
+    }
+  ],
+  "win": {
+    "icon": "electron/icon.ico",
+    "target": [
+      {
+        "target": "portable",
+        "arch": ["x64"]
+      }
+    ]
+  },
+  "portable": {
+    "artifactName": "雪落无声_${version}_绿色便携版.exe"
+  }
+}

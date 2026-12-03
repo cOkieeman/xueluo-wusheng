@@ -1,0 +1,247 @@
+import {
+  BranchSummarySchema, CampaignSummarySchema, CampaignTitleSchema, CgExposureReceiptSchema, CreateCampaignRequestSchema, HistoryPageSchema,
+  ReadingCursorSchema,
+} from "@xueluo/contracts";
+import type { BranchSummary, CreateCampaignRequest, GameRuntimePort, PlayerSnapshot, StoryBlock } from "@xueluo/contracts";
+import type { Narrator, WorldState } from "@xueluo/contracts/internal";
+import type { HttpTransport, SecretStore, SqliteDriver, StorySourceLoader } from "@xueluo/contracts/ports";
+import { openingState } from "../domain/reducer.js";
+import { createModelNarrator } from "../narrative/index.js";
+import { createModelService, ModelError } from "../providers/index.js";
+import type { ModelSettings } from "../providers/index.js";
+import { createStoryIndex } from "../retrieval/index.js";
+import { displayBlocks } from "../domain/expression.js";
+import { SqliteRepository } from "../storage/index.js";
+import type { StoryTransaction } from "../storage/index.js";
+import { submit } from "./commands.js";
+import { JobRunner, recordRejectedProposal } from "./jobs.js";
+import { failure, GameRuntimeError, loadBranch, loadCampaign, loadCandidate, loadTurn, snapshot, turnDetail } from "./projection.js";
+import type { BranchRow, CampaignRow, CandidateRow } from "./records.js";
+import { newId } from "./records.js";
+import { SaveArchives } from "./save-archive.js";
+import { commitDirect, emit, newCampaign, updateBranch } from "./transitions.js";
+import { developmentCheckpoint, type DevelopmentGameRuntime } from "./development-checkpoints.js";
+
+export interface RuntimeOptions {
+  sqlite: SqliteDriver;
+  http: HttpTransport;
+  secrets: SecretStore;
+  storySource: StorySourceLoader;
+}
+export interface InternalRuntimeOptions extends RuntimeOptions { narrator?: Narrator }
+const modelSetting = "model_config";
+
+export function createGameRuntime(options: RuntimeOptions): Promise<GameRuntimePort> {
+  return makeRuntime(options, openingState());
+}
+
+export async function makeRuntime(options: InternalRuntimeOptions, initialState: WorldState): Promise<GameRuntimePort> {
+  const { game } = await initializeRuntime(options, initialState);
+  return game;
+}
+
+export async function createDevelopmentGameRuntime(options: RuntimeOptions): Promise<DevelopmentGameRuntime> {
+  const { game, createCampaign } = await initializeRuntime(options, openingState());
+  return {
+    ...game,
+    async createCheckpointCampaign(id) {
+      const checkpoint = developmentCheckpoint(id);
+      return createCampaign({ title: checkpoint.title }, checkpoint.state, checkpoint.opening);
+    },
+  };
+}
+
+async function initializeRuntime(options: InternalRuntimeOptions, initialState: WorldState) {
+  const repo = new SqliteRepository(options.sqlite);
+  try { await repo.initialize(); }
+  catch { throw new GameRuntimeError(failure("STORAGE_ERROR")); }
+  const index = createStoryIndex(options.storySource);
+  const models = createModelService(options.http, options.secrets);
+  const archives = new SaveArchives(repo, options.secrets);
+  const safe = async <T>(work: () => Promise<T>): Promise<T> => {
+    try { return await work(); }
+    catch (error) {
+      if (error instanceof GameRuntimeError) throw error;
+      if (error instanceof ModelError) throw new GameRuntimeError(error.publicDetail());
+      throw new GameRuntimeError(failure("STORAGE_ERROR"));
+    }
+  };
+  const transaction = <T>(work: (tx: StoryTransaction) => Promise<T>) => safe(() => repo.transaction(work));
+  const getSettings = () => transaction((tx) => tx.getSetting<ModelSettings>(modelSetting));
+  const narrator = options.narrator ?? createModelNarrator(models, index, getSettings, undefined,
+    (context, reason) => recordRejectedProposal(repo, context, reason));
+  const jobs = new JobRunner(repo, narrator);
+  await safe(() => jobs.recover());
+
+  async function createCampaign(request: CreateCampaignRequest, state: WorldState, checkpointOpening?: string): Promise<PlayerSnapshot> {
+    const parsed = CreateCampaignRequestSchema.safeParse(request);
+    if (!parsed.success) throw new GameRuntimeError(failure("INVALID_INPUT"));
+    const { campaign, branch } = newCampaign(parsed.data.title ?? "哀鸿·雪落无声", structuredClone(state));
+    const opening = state.intro_pending ? await safe(() => index.fixedIntro()) : checkpointOpening;
+    return transaction(async (tx) => {
+      await updateBranch(tx, campaign, branch);
+      if (opening) {
+        await commitDirect(tx, campaign, branch, {
+          operation_id: newId("opening_"), campaign_id: campaign.campaign_id, branch_id: branch.branch_id,
+          expected_state_version: 0, expected_session_revision: 0,
+          command_type: state.intro_pending ? "confirm_intro" : "skip_intro", payload: {},
+        }, state.intro_pending ? "intro_fixed" : "narration", opening, []);
+      }
+      return snapshot(tx, campaign, branch);
+    });
+  }
+
+  const game: GameRuntimePort = {
+    listCampaigns() {
+      return transaction(async (tx) => (await tx.listCampaigns<CampaignRow>()).map((row) => CampaignSummarySchema.parse(row)));
+    },
+    renameCampaign(campaignId, title) {
+      return transaction(async tx => {
+        const parsed = CampaignTitleSchema.safeParse(title);
+        if (!parsed.success) throw new GameRuntimeError(failure("INVALID_INPUT"));
+        const campaign = await loadCampaign(tx, campaignId);
+        if (campaign.title !== parsed.data) {
+          campaign.title = parsed.data;
+          campaign.updated_at = await tx.activityTime();
+          await tx.putCampaign(campaignId, campaign);
+        }
+        return CampaignSummarySchema.parse(campaign);
+      });
+    },
+    async deleteCampaign(campaignId) {
+      const removed = await transaction(async tx => {
+        if (!await tx.getCampaign(campaignId)) return null;
+        const running = (await tx.list<{status: string; turn_id: string}>("jobs", campaignId))
+          .filter(job => job.status === "running").map(job => job.turn_id);
+        await tx.deleteCampaign(campaignId);
+        return running;
+      });
+      if (removed === null) return { deleted: false };
+      for (const turnId of removed) jobs.cancel(campaignId, turnId);
+      return { deleted: true };
+    },
+    createCampaign: (request) => createCampaign(request, initialState),
+    getPlayerState(campaignId, deviceId) {
+      return transaction(async (tx) => {
+        const campaign = await loadCampaign(tx, campaignId);
+        const branch = await loadBranch(tx, campaignId, campaign.active_branch_id);
+        const state = await snapshot(tx, campaign, branch);
+        if (!deviceId) return state;
+        const reading = await tx.get<Record<string, unknown>>("reading_cursors", campaignId, JSON.stringify([deviceId, branch.branch_id]));
+        if (!reading || !(await publicHistory(tx, branch)).some((block) => block.block_id === reading.block_id)) return state;
+        return {
+          ...state, reading_cursor: ReadingCursorSchema.parse({
+            branch_id: reading.branch_id, block_id: reading.block_id, block_offset: reading.block_offset,
+          }),
+        };
+      });
+    },
+    getHistory(campaignId, branchId, cursor, limit = 40) {
+      return transaction(async (tx) => {
+        if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new GameRuntimeError(failure("INVALID_INPUT"));
+        const branch = await loadBranch(tx, campaignId, branchId);
+        const blocks = await publicHistory(tx, branch);
+        const position = cursor === undefined ? -1 : blocks.findIndex((block) => block.block_id === cursor);
+        if (cursor !== undefined && position < 0) throw new GameRuntimeError(failure("STATE_CONFLICT"));
+        const page = blocks.slice(position + 1, position + 1 + limit);
+        const next_cursor = position + 1 + limit < blocks.length ? page.at(-1)?.block_id ?? null : null;
+        return HistoryPageSchema.parse({ blocks: page, next_cursor });
+      });
+    },
+    getTurn(campaignId, turnId) {
+      return transaction(async (tx) => turnDetail(tx, await loadCampaign(tx, campaignId), await loadTurn(tx, campaignId, turnId)));
+    },
+    listBranches(campaignId) {
+      return transaction(async (tx) => {
+        const campaign = await loadCampaign(tx, campaignId);
+        return (await tx.list<BranchRow>("branches", campaignId)).map((row): BranchSummary => BranchSummarySchema.parse({
+          branch_id: row.branch_id, label: row.label, parent_branch_id: row.parent_branch_id,
+          fork_turn_id: row.fork_turn_id, head_turn_id: row.head_turn_id, state_version: row.state_version,
+          active: row.branch_id === campaign.active_branch_id,
+        }));
+      });
+    },
+    submitCommand: (campaignId, command) => submit(repo, jobs, campaignId, command),
+    subscribeEvents: jobs.subscribe,
+    async recordCgExposure(campaignId, request) {
+      const parsed = CgExposureReceiptSchema.safeParse(request);
+      if (!parsed.success) throw new GameRuntimeError(failure("INVALID_INPUT"));
+      const { cue_id } = parsed.data;
+      const recorded = await transaction(async (tx) => {
+        const campaign = await loadCampaign(tx, campaignId);
+        const candidates = await tx.list<CandidateRow>("candidates", campaignId);
+        const candidate = candidates.find((row) => row.ever_adopted && row.cues.some((cue) => cue.cue_id === cue_id && cue.channel === "cg"));
+        const cue = candidate?.cues.find((item) => item.cue_id === cue_id);
+        if (!cue) return false;
+        const saved = await tx.recordExposure(campaignId, cue.asset_id, cue_id);
+        if (saved) {
+          campaign.updated_at = await tx.activityTime();
+          await tx.putCampaign(campaignId, campaign);
+          await emit(tx, campaign, await loadBranch(tx, campaignId, campaign.active_branch_id), "cg_exposed");
+        }
+        return saved;
+      });
+      jobs.wake(campaignId);
+      return { recorded };
+    },
+    saveReadingCursor(campaignId, deviceId, readAt) {
+      return transaction(async (tx) => {
+        const parsed = ReadingCursorSchema.safeParse(readAt);
+        if (!parsed.success || !/^[a-zA-Z0-9_-]{1,128}$/.test(deviceId)) throw new GameRuntimeError(failure("INVALID_INPUT"));
+        const book = await publicHistory(tx, await loadBranch(tx, campaignId, parsed.data.branch_id));
+        const block = book.find((item) => item.block_id === parsed.data.block_id);
+        if (!block || (parsed.data.block_offset ?? 0) > block.text.length) throw new GameRuntimeError(failure("FORBIDDEN"));
+        const key = JSON.stringify([deviceId, parsed.data.branch_id]);
+        const prior = await tx.get<{ block_id: string; block_offset?: number }>("reading_cursors", campaignId, key);
+        if (prior?.block_id === block.block_id && (prior.block_offset ?? 0) === (parsed.data.block_offset ?? 0)) return;
+        await tx.put("reading_cursors", campaignId, key, {
+          ...parsed.data, campaign_id: campaignId, device_id: deviceId,
+        });
+        const campaign = await loadCampaign(tx, campaignId);
+        campaign.updated_at = await tx.activityTime();
+        await tx.putCampaign(campaignId, campaign);
+      });
+    },
+    exportSaveArchive(campaignId, config) {
+      return safe(() => archives.export(campaignId, config));
+    },
+    async importSaveArchive(bundle, config) {
+      const campaign_id = newId("game_");
+      try { await archives.import(bundle, campaign_id, config); }
+      catch { return { ok: false, error: failure("INVALID_ARCHIVE") }; }
+      // Archive insertion has committed. A task can be restarted independently if recovery stalls.
+      void jobs.recover(campaign_id).catch(() => jobs.wake(campaign_id));
+      return { ok: true, campaign_id };
+    },
+    exportNovelMarkdown(campaignId, branchId) {
+      return transaction(async (tx) => {
+        const campaign = await loadCampaign(tx, campaignId);
+        const blocks = await publicHistory(tx, await loadBranch(tx, campaignId, branchId));
+        const body = blocks.filter((block) => ["narration", "dialogue", "scene_break", "ending"].includes(block.kind))
+          .map((block) => (block.speaker ? escapeMarkdown(block.speaker.display_name) + "　" : "") + escapeMarkdown(block.text));
+        return ["# " + escapeMarkdown(campaign.title), ...body, ""].join("\n\n");
+      });
+    },
+    getModelConfig: () => safe(async () => models.getPublic(await getSettings())),
+    saveModelConfig(config) {
+      return transaction(async (tx) => {
+        const settings = await models.save(config, await tx.getSetting<ModelSettings>(modelSetting));
+        const { has_api_key, ...persisted } = settings;
+        await tx.putSetting(modelSetting, persisted);
+        return settings;
+      });
+    },
+    testModelConnection: (override) => safe(async () => models.test(await getSettings(), override)),
+  };
+  return { game, createCampaign };
+}
+
+async function publicHistory(tx: StoryTransaction, branch: BranchRow): Promise<StoryBlock[]> {
+  const output: StoryBlock[] = [];
+  for (const id of branch.history) output.push(...displayBlocks(branch, await loadCandidate(tx, branch.campaign_id, id)));
+  return output;
+}
+
+function escapeMarkdown(text: string): string {
+  return text.replace(/[\\`*_{}\[\]()<>#+.!|~]/g, "\\$&");
+}

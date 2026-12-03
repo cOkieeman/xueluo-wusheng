@@ -1,0 +1,131 @@
+/*
+ * 《哀鸿·雪落无声》Design Tokens
+ * Visual DNA: 《翩翩集》 Ink-Pine × Warm Xuan-Paper × Antique Brass × Cinnabar Seal
+ * Ergonomics & Motion: Crisp macOS commercial clarity + Meiju mobile APK immersion
+ * Bundled Serif Subset: Noto Serif SC (SIL Open Font License 1.1, loaded in index.html)
+ */
+
+:root {
+  /* Fonts */
+  --font-display: 'XueLuoSerif', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', serif;
+  --font-serif: 'XueLuoSerif', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', Georgia, serif;
+  --font-kai: 'LXGW WenKai', 'Kaiti SC', 'STKaiti', 'KaiTi', 'FangSong', 'XueLuoSerif', serif;
+  --font-sans: 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC',
+    'Microsoft YaHei UI', sans-serif;
+  --font-reader: var(--font-serif);
+
+  /* Brand Stage Surface (always ink-pine across themes for authentic theatrical framing) */
+  --stage-pine-deep: #132018;
+  --stage-pine: #17271E;
+  --stage-pine-elevated: #203429;
+  --stage-ink-text: #F0EAE0;
+  --stage-ink-muted: #B2BFA9;
+  --stage-brass: #DFC492;
+  --stage-brass-hairline: rgba(223, 196, 146, 0.32);
+
+  /* Light Theme — 宣纸日卷 (Default, crisp & airy macOS clarity) */
+  --bg-paper: #F5F1E8;
+  --bg-paper-subtle: #EFEAE0;
+  --bg-surface: #FBF9F4;
+  --bg-surface-hover: #F4EFE4;
+  --bg-chrome: rgba(251, 249, 244, 0.84);
+  --bg-rail: rgba(247, 243, 235, 0.90);
+  --bg-overlay: rgba(16, 27, 20, 0.86);
+
+  --ink-primary: #1D241F;
+  --ink-body: #252D28;
+  --ink-secondary: #58635B;
+  --ink-tertiary: #737E76;
+
+  --brass: #AD8B52;
+  --brass-soft: rgba(173, 139, 82, 0.14);
+  --brass-border: rgba(173, 139, 82, 0.38);
+  --brass-solid: #DFC492;
+  --brass-solid-ink: #1A241D;
+
+  --cinnabar: #964A2B;
+  --cinnabar-soft: rgba(150, 74, 43, 0.11);
+  --cinnabar-border: rgba(150, 74, 43, 0.30);
+
+  --pine-accent: #223B2D;
+  --pine-accent-soft: rgba(34, 59, 45, 0.08);
+  --pine-accent-ink: #F6F2EA;
+
+  --hairline: rgba(28, 43, 34, 0.09);
+  --hairline-strong: rgba(28, 43, 34, 0.16);
+
+  /* Elevation (declare ONCE per surface — never harsh border + wide shadow ghost card) */
+  --shadow-mac-sm: 0 1px 2px rgba(19, 32, 24, 0.05), 0 4px 12px rgba(19, 32, 24, 0.04);
+  --shadow-mac-md: 0 8px 28px rgba(19, 32, 24, 0.09), 0 2px 6px rgba(19, 32, 24, 0.04);
+  --shadow-mac-lg: 0 20px 52px rgba(12, 22, 16, 0.22);
+
+  /* Radii: macOS fresh controls vs sharp scroll-mounted artwork */
+  --radius-control: 9px;
+  --radius-panel: 13px;
+  --radius-pill: 999px;
+  --radius-artwork: 2px;
+
+  /* Motion */
+  --ease-mac: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-fade: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --dur-fast: 150ms;
+  --dur-base: 240ms;
+  --dur-slow: 360ms;
+
+  /* Typography runtime prefs (overridable from 小笺 settings) */
+  --reader-font-size: 17.5px;
+  --reader-line-height: 1.88;
+  --reader-measure: 660px;
+
+  /* Safe areas for Android APK & notched phones */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --keyboard-height: 0px;
+}
+
+:root[data-reader-font='kai'] {
+  --font-reader: var(--font-kai);
+}
+
+:root[data-reader-font='sans'] {
+  --font-reader: var(--font-sans);
+}
+
+/* Dark Theme — 寒夜墨卷 */
+:root[data-theme='ink'] {
+  --bg-paper: #121C16;
+  --bg-paper-subtle: #16221B;
+  --bg-surface: #1A2820;
+  --bg-surface-hover: #213228;
+  --bg-chrome: rgba(20, 32, 25, 0.84);
+  --bg-rail: rgba(17, 27, 21, 0.92);
+  --bg-overlay: rgba(8, 14, 10, 0.90);
+
+  --ink-primary: #EFE9DF;
+  --ink-body: #E2DBD0;
+  --ink-secondary: #9EACA1;
+  --ink-tertiary: #7D8C81;
+
+  --brass: #D6B882;
+  --brass-soft: rgba(214, 184, 130, 0.14);
+  --brass-border: rgba(214, 184, 130, 0.34);
+  --brass-solid: #DFC492;
+  --brass-solid-ink: #15211A;
+
+  --cinnabar: #D17A57;
+  --cinnabar-soft: rgba(209, 122, 87, 0.16);
+  --cinnabar-border: rgba(209, 122, 87, 0.36);
+
+  --pine-accent: #DFC492;
+  --pine-accent-soft: rgba(223, 196, 146, 0.12);
+  --pine-accent-ink: #142119;
+
+  --hairline: rgba(235, 227, 212, 0.09);
+  --hairline-strong: rgba(235, 227, 212, 0.17);
+
+  --shadow-mac-sm: 0 1px 2px rgba(0, 0, 0, 0.25), 0 4px 14px rgba(0, 0, 0, 0.20);
+  --shadow-mac-md: 0 10px 30px rgba(0, 0, 0, 0.36);
+  --shadow-mac-lg: 0 24px 60px rgba(0, 0, 0, 0.56);
+}

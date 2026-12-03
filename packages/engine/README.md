@@ -1,0 +1,68 @@
+# 《哀鸿·雪落无声》本地引擎 0.2.0
+
+故事基线为 v19.0。运行时在宿主内直接调用，SQLite 持久化存档，配好模型后由宿主的 HTTP 驱动直连供应商。工作区的入口是 `@xueluo/engine` 和 `@xueluo/contracts`。
+
+## 宿主接入
+
+```ts
+import { createGameRuntime } from "@xueluo/engine";
+import type { GameRuntimePort } from "@xueluo/contracts";
+
+const game: GameRuntimePort = await createGameRuntime({
+  sqlite,
+  http,
+  secrets,
+  storySource,
+});
+
+const state = await game.createCampaign({});
+const unsubscribe = game.subscribeEvents(state.campaign_id, state.event_cursor, onGameEvent);
+```
+
+- **SQLite** 使用支持 JSON 函数和外键的 SQLite。一个 `transaction` 回调必须占用同一条连接、在读之前取得写保留锁（例如 `BEGIN IMMEDIATE`），并在回调或 `COMMIT` 抛错时回滚。应用启动时每个数据库初始化一次运行时，多窗口共享该实例。初始化会接管存档里中断的生成任务。旧执行令牌会失效，已锁定的骰值保留。接管时可能重新向模型发送请求。
+- **HTTP** 由宿主实现超时、取消和响应读取。提供商使用非流式完整响应，回合进度通过本地事件订阅。Android 使用原生 HTTP 驱动时，确保供应商响应能映射到 `status`、`headers` 和 `text`。模型配置使用 `saveModelConfig` 和 `testModelConnection`。
+- **安全存储** 由宿主实现 `SecretStore`。模型凭据进入该端口。使用设备绑定备份时，同一端口还保存设备备份密钥。宿主应提供 Web Crypto、`TextEncoder`、`TextDecoder`、`atob` 和 `btoa` 运行能力。
+- **原稿** 通过 `StorySourceLoader.readText(relativePath)` 从宿主私有只读内容区提供。原稿路径相对 v19.0 目录，例如 `00_开团与主持手册.md`。`readBytes` 可用于校验原件。界面通过公共夹具和运行时的公开投影获取内容。
+- **回合** 用当前快照的分支与双版本发送命令。重试同一操作沿用原 `operation_id` 和原负载。提交成功后从本地事件唤醒查询，断开后用 `getPlayerState`、`getTurn` 和上次游标恢复。离开页面时调用订阅返回的清理函数。玩家选择自掷后，`choose_player_self_roll` 可保存待报点状态。
+- **本地文件** 完整存档包是 AES-GCM 密文、格式版本和 SHA-256 校验和。跨设备保存和恢复时，两端分别传入同一个 `{ passphrase }`，口令单独保管。省略口令使用设备安全存储。导入会创建新局。阅读位置通过 `saveReadingCursor` 保存，恢复时把设备 ID 传给 `getPlayerState`。CG 确认入屏后提交 `cue_id`。小说导出只取所选路线的公开正文。
+
+## 存档列表和模型重试
+
+公开契约版本为 `0.3.0`。`listCampaigns()` 已按最近活动倒序排列，每项的 `updated_at` 是带毫秒的 UTC ISO 时间。重命名调用 `await game.renameCampaign(id, title)`，返回更新后的摘要。删除调用 `await game.deleteCampaign(id)`，首次成功返回 `{ deleted: true }`，目标已不存在时返回 `{ deleted: false }`。删除当前局后，宿主可解除该局订阅并重新读取列表。
+
+格式纠错在同一生成任务内自动执行一次。客户端可沿用同一回合订阅，按 `getTurn` 显示最终状态。第三方中转明确拒绝 JSON 输出参数时，引擎会在该端点和模型上回退到纯文本协议。
+
+## 全故事回合
+
+日历随已采纳的事件推进。`scene_meta` 提供玩家当前可见的日期、时段和地点。实际获得 CG 的回合仍由 `cues` 提供图片、尺寸、方向与阅读锚点，展示后调用 `recordCgExposure`。对于没有背景资源的地点，`stage.background_asset_id` 为 `null`。
+
+离城或登船后，如快照出现 `pending_fate`，用其中的 `turn_id` 与 `decision_id` 及快照双版本发送 `allowed_commands` 中的代掷或报点命令。普通判定继续使用 `pending_decision`。结团宣布后，快照提供可选的 `ending.outcome`（`BE`、`NE`、`HE`、`PE`、`UNNAMED`、`OTHER`）与 `ending.phase`。和解阶段按待答问题接收玩家输入，后日谈按可用命令继续，到 `finished` 收束。结局旁白与问句都在公开正文流中。
+
+## 开发检查点
+
+联调或 W3 人物评审时，用 `createDevelopmentGameRuntime` 初始化宿主的运行时。普通开局和各个检查点共用一个实例、一套宿主驱动和已保存的模型配置。每次创建都会分配独立的存档 ID。
+
+```ts
+import { createDevelopmentGameRuntime } from "@xueluo/engine";
+
+const game = await createDevelopmentGameRuntime({ sqlite, http, secrets, storySource });
+const meeting = await game.createCheckpointCampaign("S02");
+const unknownVoice = await game.createCheckpointCampaign("S03");
+const knownVoice = await game.createCheckpointCampaign("S03_known_voice");
+const gate = await game.createCampaign({});
+```
+
+S02 从偏院门边当面还物开始。S03 从门外听见陌生声音开始，`S03_known_voice` 用于对照已经认出声音的情况。检查点创建时会把玩家可知的前史写入本局小说流，提交第一个行动时才请求模型。正式宿主使用上方的 `createGameRuntime`。
+
+## 本地验证
+
+在项目根目录，使用 Node 22.14 或以上版本与 npm。
+
+```powershell
+npm ci
+npm run check:fixtures
+npm run typecheck
+npm test
+```
+
+Node 测试使用真实文件 SQLite。永定门与偏院样例使用固定主持提案。模型协议测试使用注入的 HTTP 测试传输。正式模型人物表现、Android 和 PC 驱动联调，以及全故事覆盖分别验收。

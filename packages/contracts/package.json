@@ -1,0 +1,14 @@
+{
+  "name": "@xueluo/contracts",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/public.ts",
+    "./public": "./src/public.ts",
+    "./fixtures": "./src/fixtures/public.ts",
+    "./internal": "./src/internal.ts",
+    "./ports": "./src/ports.ts"
+  },
+  "dependencies": { "zod": "3.25.76" }
+}

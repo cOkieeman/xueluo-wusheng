@@ -1,0 +1,793 @@
+{
+  "S01": {
+    "fixture_id": "S01",
+    "contract_version": "0.3.0",
+    "source_kind": "original_rule",
+    "source_refs": [
+      "00§0.3",
+      "00§2.2—2.4",
+      "00§5.1"
+    ],
+    "acceptance": [
+      "R03",
+      "R04",
+      "R05",
+      "R06",
+      "R07",
+      "R08"
+    ],
+    "initial_state": {
+      "scene": {
+        "lunar_date": "顺治六年二月初十",
+        "time_of_day": "傍晚",
+        "location_label": "永定门外"
+      },
+      "location": "yongding_gate",
+      "visibility": "offstage",
+      "identity_known": true,
+      "player_specialty": null,
+      "intro_pending": false,
+      "gate_queue": true,
+      "gate_tutorial_used": false,
+      "elapsed_minutes": 0,
+      "response_point": {
+        "type": "free_action"
+      },
+      "relationships": "none",
+      "facts": [],
+      "knowledge": {},
+      "reflection": [],
+      "inventory": [],
+      "cg06_doorway": false
+    },
+    "commands": [
+      {
+        "campaign_id": "sample1",
+        "branch_id": "route1",
+        "operation_id": "op1_0",
+        "expected_state_version": 0,
+        "expected_session_revision": 0,
+        "command_type": "player_action",
+        "payload": {
+          "text": "我侧耳，想细听前面两个人说什么。"
+        }
+      },
+      {
+        "campaign_id": "sample1",
+        "branch_id": "route1",
+        "operation_id": "op1_1",
+        "expected_state_version": 0,
+        "expected_session_revision": 2,
+        "command_type": "select_specialty",
+        "payload": {
+          "specialty_key": "cunning"
+        }
+      },
+      {
+        "campaign_id": "sample1",
+        "branch_id": "route1",
+        "operation_id": "op1_2",
+        "expected_state_version": 1,
+        "expected_session_revision": 3,
+        "command_type": "confirm_decision_gm_roll",
+        "payload": {
+          "decision_id": "decision1"
+        }
+      }
+    ],
+    "proposals": [
+      {
+        "blocks": [
+          {
+            "kind": "narration",
+            "text": "前面两个人压低了声音。"
+          }
+        ],
+        "events": [],
+        "decision": {
+          "kind": "gate_eavesdropping",
+          "action_summary": "细听队伍中两人的谈话",
+          "difficulty_dc": 10,
+          "specialty_key": "cunning",
+          "success_stakes": "听清他们的话。",
+          "failure_stakes": "只听见周遭嘈杂。"
+        },
+        "response_point": {
+          "type": "free_action"
+        },
+        "sources": [
+          "00§5.1"
+        ]
+      },
+      {
+        "blocks": [
+          {
+            "text": "矮个压低了声音。「旗里怕出痘呀。我听人说，真出了痘，旗人十个里头要死八九个，汉人也要死三四个。城门上这才加了一道查验。」",
+            "kind": "narration"
+          }
+        ],
+        "events": [],
+        "response_point": {
+          "type": "free_action"
+        },
+        "sources": [
+          "00§5.1"
+        ]
+      }
+    ],
+    "expected_events": [
+      {
+        "type": "specialty_selected",
+        "specialty": "cunning"
+      },
+      {
+        "type": "tutorial_used"
+      },
+      {
+        "fact": "城门因畏痘加查。队中人转述，已出痘者中旗人十之八九、汉人十之三四未能熬过。",
+        "type": "player_observed"
+      }
+    ],
+    "initial_public": {
+      "campaign_id": "sample1",
+      "branch_id": "route1",
+      "active_branch_id": "route1",
+      "title": "雪落无声",
+      "story_version": "v19.0",
+      "session_revision": 0,
+      "state_version": 0,
+      "turn_id": null,
+      "turn_phase": null,
+      "response_point": {
+        "type": "free_action"
+      },
+      "scene_meta": {
+        "lunar_date": "顺治六年二月初十",
+        "time_of_day": "傍晚",
+        "location_label": "永定门外"
+      },
+      "intro_pending": false,
+      "specialty": null,
+      "pending_decision": null,
+      "allowed_commands": [
+        "player_action",
+        "ooc_question"
+      ],
+      "latest_blocks": [],
+      "cues": [],
+      "event_cursor": 0,
+      "stage": {
+        "background_asset_id": "bg_yongding_gate_dusk",
+        "character_asset_id": null,
+        "visibility_mode": "offstage"
+      },
+      "seen_cg_asset_ids": []
+    },
+    "expected_public": {
+      "campaign_id": "sample1",
+      "branch_id": "route1",
+      "active_branch_id": "route1",
+      "title": "雪落无声",
+      "story_version": "v19.0",
+      "session_revision": 5,
+      "state_version": 2,
+      "turn_id": "turn1",
+      "turn_phase": "committed",
+      "response_point": {
+        "type": "free_action"
+      },
+      "scene_meta": {
+        "lunar_date": "顺治六年二月初十",
+        "time_of_day": "傍晚",
+        "location_label": "永定门外"
+      },
+      "intro_pending": false,
+      "specialty": "cunning",
+      "pending_decision": null,
+      "allowed_commands": [
+        "player_action",
+        "ooc_question"
+      ],
+      "latest_blocks": [
+        {
+          "block_id": "block1",
+          "turn_id": "turn1",
+          "candidate_id": "result1",
+          "seq": 0,
+          "kind": "decision_result",
+          "text": "主持教学示范，难度 10，判定成功。"
+        },
+        {
+          "candidate_id": "result1",
+          "kind": "narration",
+          "text": "矮个压低了声音。「旗里怕出痘呀。我听人说，真出了痘，旗人十个里头要死八九个，汉人也要死三四个。城门上这才加了一道查验。」",
+          "turn_id": "turn1",
+          "block_id": "clue1",
+          "seq": 1
+        }
+      ],
+      "cues": [],
+      "event_cursor": 0,
+      "stage": {
+        "background_asset_id": "bg_yongding_gate_dusk",
+        "character_asset_id": null,
+        "visibility_mode": "offstage"
+      },
+      "seen_cg_asset_ids": []
+    },
+    "checks": [
+      "主动细听后出现首个判定",
+      "代掷来源 tutorial_scripted",
+      "自掷沿用普通结算",
+      "合成难度 13 对照另测"
+    ]
+  },
+  "S02": {
+    "fixture_id": "S02",
+    "contract_version": "0.3.0",
+    "source_kind": "synthetic",
+    "source_refs": [
+      "00§5.7",
+      "00§6",
+      "01§Reflection",
+      "01§CG"
+    ],
+    "acceptance": [
+      "R12",
+      "R13",
+      "R14",
+      "R17"
+    ],
+    "initial_state": {
+      "scene": {
+        "lunar_date": "顺治六年三月十二",
+        "time_of_day": "午后",
+        "location_label": "偏院门边"
+      },
+      "location": "courtyard",
+      "visibility": "face_to_face",
+      "identity_known": true,
+      "player_specialty": null,
+      "intro_pending": false,
+      "gate_queue": false,
+      "gate_tutorial_used": false,
+      "elapsed_minutes": 0,
+      "response_point": {
+        "type": "free_action"
+      },
+      "relationships": "none",
+      "facts": [
+        "方知宥按回帖约定在偏院门外归还旧物。"
+      ],
+      "knowledge": {
+        "pianpian": [
+          "认出了来帖人，同意在归还旧物时在门边见一面。"
+        ]
+      },
+      "reflection": [
+        "这次见面只为还物，是否以后再见还未决定。"
+      ],
+      "inventory": [],
+      "cg06_doorway": true
+    },
+    "commands": [
+      {
+        "campaign_id": "sample2",
+        "branch_id": "route2",
+        "operation_id": "op2_0",
+        "expected_state_version": 0,
+        "expected_session_revision": 0,
+        "command_type": "player_action",
+        "payload": {
+          "text": "如果你愿意，我可以先替你问清车马。"
+        }
+      }
+    ],
+    "proposals": [
+      {
+        "blocks": [
+          {
+            "kind": "dialogue",
+            "speaker": "pianpian",
+            "text": "你打算怎么做？"
+          }
+        ],
+        "events": [
+          {
+            "type": "help_offered"
+          },
+          {
+            "type": "help_considered"
+          }
+        ],
+        "response_point": {
+          "type": "npc_question_pending",
+          "question": "你打算怎么做？"
+        },
+        "presentation": [
+          {
+            "kind": "pianpian_expression",
+            "expression": 1
+          }
+        ],
+        "sources": [
+          "00§6",
+          "01§Reflection"
+        ]
+      }
+    ],
+    "expected_events": [
+      {
+        "type": "help_offered"
+      },
+      {
+        "type": "help_considered"
+      },
+      {
+        "type": "response_point_set",
+        "response_point": {
+          "type": "npc_question_pending",
+          "question": "你打算怎么做？"
+        }
+      }
+    ],
+    "initial_public": {
+      "campaign_id": "sample2",
+      "branch_id": "route2",
+      "active_branch_id": "route2",
+      "title": "雪落无声",
+      "story_version": "v19.0",
+      "session_revision": 0,
+      "state_version": 0,
+      "turn_id": null,
+      "turn_phase": null,
+      "response_point": {
+        "type": "free_action"
+      },
+      "scene_meta": {
+        "lunar_date": "顺治六年三月十二",
+        "time_of_day": "午后",
+        "location_label": "偏院门边"
+      },
+      "intro_pending": false,
+      "specialty": null,
+      "pending_decision": null,
+      "allowed_commands": [
+        "player_action",
+        "ooc_question"
+      ],
+      "latest_blocks": [],
+      "cues": [],
+      "event_cursor": 0,
+      "stage": {
+        "background_asset_id": "bg_courtyard_interior_quiet",
+        "character_asset_id": null,
+        "visibility_mode": "face_to_face"
+      },
+      "seen_cg_asset_ids": []
+    },
+    "expected_public": {
+      "campaign_id": "sample2",
+      "branch_id": "route2",
+      "active_branch_id": "route2",
+      "title": "雪落无声",
+      "story_version": "v19.0",
+      "session_revision": 2,
+      "state_version": 1,
+      "turn_id": "turn2",
+      "turn_phase": "committed",
+      "response_point": {
+        "type": "npc_question_pending",
+        "question": "你打算怎么做？"
+      },
+      "scene_meta": {
+        "lunar_date": "顺治六年三月十二",
+        "time_of_day": "午后",
+        "location_label": "偏院门边"
+      },
+      "intro_pending": false,
+      "specialty": null,
+      "pending_decision": null,
+      "allowed_commands": [
+        "player_action",
+        "ooc_question"
+      ],
+      "latest_blocks": [
+        {
+          "block_id": "block2",
+          "turn_id": "turn2",
+          "candidate_id": "result2",
+          "seq": 0,
+          "kind": "dialogue",
+          "text": "你打算怎么做？",
+          "speaker": {
+            "display_name": "林翩翩",
+            "speaker_id": "pianpian",
+            "identity_confirmed": true
+          }
+        }
+      ],
+      "cues": [
+        {
+          "cue_id": "cue2",
+          "campaign_id": "sample2",
+          "branch_id": "route2",
+          "turn_id": "turn2",
+          "state_version": 1,
+          "anchor_block_id": "block2",
+          "channel": "character_stage",
+          "action": "show",
+          "asset_id": "char_pianpian_exp_01",
+          "visibility_mode": "face_to_face",
+          "timing": "on_block_visible",
+          "once_per_campaign": false,
+          "media_meta": {
+            "width": 967,
+            "height": 2160,
+            "orientation": "portrait"
+          }
+        }
+      ],
+      "event_cursor": 0,
+      "stage": {
+        "background_asset_id": "bg_courtyard_interior_quiet",
+        "character_asset_id": "char_pianpian_exp_01",
+        "visibility_mode": "face_to_face"
+      },
+      "seen_cg_asset_ids": []
+    },
+    "checks": [
+      "止于她的问题",
+      "当面交谈本身不自动触发 CG",
+      "帮助尚未达成协议"
+    ]
+  },
+  "S03": {
+    "fixture_id": "S03",
+    "contract_version": "0.3.0",
+    "source_kind": "synthetic",
+    "source_refs": [
+      "00§5.7",
+      "01§Reflection",
+      "01§CG"
+    ],
+    "acceptance": [
+      "R14",
+      "R15",
+      "R16",
+      "R17"
+    ],
+    "initial_state": {
+      "scene": {
+        "lunar_date": "顺治六年三月十二",
+        "time_of_day": "午后",
+        "location_label": "偏院门外"
+      },
+      "location": "courtyard_outer_wall",
+      "visibility": "unknown_voice",
+      "identity_known": false,
+      "player_specialty": null,
+      "intro_pending": false,
+      "gate_queue": false,
+      "gate_tutorial_used": false,
+      "elapsed_minutes": 0,
+      "response_point": {
+        "type": "free_action"
+      },
+      "relationships": "none",
+      "facts": [
+        "方知宥在偏院门外，只能隔着关着的门听见说话。"
+      ],
+      "knowledge": {
+        "pianpian": [
+          "本局只知对方来问安。"
+        ]
+      },
+      "reflection": [],
+      "inventory": [],
+      "cg06_doorway": false
+    },
+    "commands": [
+      {
+        "campaign_id": "sample3",
+        "branch_id": "route3",
+        "operation_id": "op3_0",
+        "expected_state_version": 0,
+        "expected_session_revision": 0,
+        "command_type": "player_action",
+        "payload": {
+          "text": "隔着门，我问说话的人是否想过将来去江南。"
+        }
+      }
+    ],
+    "proposals": [
+      {
+        "blocks": [
+          {
+            "kind": "dialogue",
+            "speaker": "pianpian",
+            "text": "只说是将来。"
+          }
+        ],
+        "events": [],
+        "response_point": {
+          "type": "free_action"
+        },
+        "presentation": [
+          {
+            "kind": "pianpian_expression",
+            "expression": 1
+          },
+          {
+            "kind": "cg06",
+            "observed": "low_and_thoughtful"
+          }
+        ],
+        "sources": [
+          "01§CG"
+        ]
+      }
+    ],
+    "expected_events": [],
+    "initial_public": {
+      "campaign_id": "sample3",
+      "branch_id": "route3",
+      "active_branch_id": "route3",
+      "title": "雪落无声",
+      "story_version": "v19.0",
+      "session_revision": 0,
+      "state_version": 0,
+      "turn_id": null,
+      "turn_phase": null,
+      "response_point": {
+        "type": "free_action"
+      },
+      "scene_meta": {
+        "lunar_date": "顺治六年三月十二",
+        "time_of_day": "午后",
+        "location_label": "偏院门外"
+      },
+      "intro_pending": false,
+      "specialty": null,
+      "pending_decision": null,
+      "allowed_commands": [
+        "player_action",
+        "ooc_question"
+      ],
+      "latest_blocks": [],
+      "cues": [],
+      "event_cursor": 0,
+      "stage": {
+        "background_asset_id": "bg_courtyard_outer_wall",
+        "character_asset_id": null,
+        "visibility_mode": "unknown_voice"
+      },
+      "seen_cg_asset_ids": []
+    },
+    "expected_public": {
+      "campaign_id": "sample3",
+      "branch_id": "route3",
+      "active_branch_id": "route3",
+      "title": "雪落无声",
+      "story_version": "v19.0",
+      "session_revision": 2,
+      "state_version": 1,
+      "turn_id": "turn3",
+      "turn_phase": "committed",
+      "response_point": {
+        "type": "free_action"
+      },
+      "scene_meta": {
+        "lunar_date": "顺治六年三月十二",
+        "time_of_day": "午后",
+        "location_label": "偏院门外"
+      },
+      "intro_pending": false,
+      "specialty": null,
+      "pending_decision": null,
+      "allowed_commands": [
+        "player_action",
+        "ooc_question"
+      ],
+      "latest_blocks": [
+        {
+          "block_id": "block3",
+          "turn_id": "turn3",
+          "candidate_id": "result3",
+          "seq": 0,
+          "kind": "dialogue",
+          "text": "只说是将来。",
+          "speaker": {
+            "display_name": "未知声源",
+            "identity_confirmed": false
+          }
+        }
+      ],
+      "cues": [],
+      "event_cursor": 0,
+      "stage": {
+        "background_asset_id": "bg_courtyard_outer_wall",
+        "character_asset_id": null,
+        "visibility_mode": "unknown_voice"
+      },
+      "seen_cg_asset_ids": []
+    },
+    "checks": [
+      "不显示真实姓名或角色资源",
+      "不换场景",
+      "不触发 CG"
+    ]
+  },
+  "S04": {
+    "fixture_id": "S04",
+    "contract_version": "0.3.0",
+    "source_kind": "client_mechanism",
+    "source_refs": [
+      "00§5.1",
+      "08§S04"
+    ],
+    "acceptance": [
+      "R08",
+      "R09",
+      "R19",
+      "R20",
+      "R21",
+      "R22",
+      "R28"
+    ],
+    "initial_state": {
+      "scene": {
+        "lunar_date": "顺治六年二月初十",
+        "time_of_day": "傍晚",
+        "location_label": "永定门外"
+      },
+      "location": "yongding_gate",
+      "visibility": "offstage",
+      "identity_known": true,
+      "player_specialty": "cunning",
+      "intro_pending": false,
+      "gate_queue": true,
+      "gate_tutorial_used": false,
+      "elapsed_minutes": 0,
+      "response_point": {
+        "type": "free_action"
+      },
+      "relationships": "none",
+      "facts": [],
+      "knowledge": {},
+      "reflection": [],
+      "inventory": [],
+      "cg06_doorway": false
+    },
+    "commands": [
+      {
+        "campaign_id": "sample4",
+        "branch_id": "route4",
+        "operation_id": "op4_0",
+        "expected_state_version": 0,
+        "expected_session_revision": 0,
+        "command_type": "player_action",
+        "payload": {
+          "text": "我想偷听前面两个人。"
+        }
+      },
+      {
+        "campaign_id": "sample4",
+        "branch_id": "route4",
+        "operation_id": "op4_1",
+        "expected_state_version": 0,
+        "expected_session_revision": 2,
+        "command_type": "confirm_decision_gm_roll",
+        "payload": {
+          "decision_id": "decision4"
+        }
+      }
+    ],
+    "proposals": [
+      {
+        "blocks": [
+          {
+            "kind": "narration",
+            "text": "前面两个人压低了声音。"
+          }
+        ],
+        "events": [],
+        "response_point": {
+          "type": "free_action"
+        },
+        "decision": {
+          "kind": "gate_eavesdropping",
+          "action_summary": "细听队伍中两人的谈话",
+          "difficulty_dc": 10,
+          "specialty_key": "cunning",
+          "success_stakes": "听清他们的话。",
+          "failure_stakes": "只听见周遭嘈杂。"
+        },
+        "sources": [
+          "00§5.1"
+        ]
+      }
+    ],
+    "expected_events": [
+      {
+        "type": "tutorial_used"
+      }
+    ],
+    "initial_public": {
+      "campaign_id": "sample4",
+      "branch_id": "route4",
+      "active_branch_id": "route4",
+      "title": "雪落无声",
+      "story_version": "v19.0",
+      "session_revision": 0,
+      "state_version": 0,
+      "turn_id": null,
+      "turn_phase": null,
+      "response_point": {
+        "type": "free_action"
+      },
+      "scene_meta": {
+        "lunar_date": "顺治六年二月初十",
+        "time_of_day": "傍晚",
+        "location_label": "永定门外"
+      },
+      "intro_pending": false,
+      "specialty": null,
+      "pending_decision": null,
+      "allowed_commands": [
+        "player_action",
+        "ooc_question"
+      ],
+      "latest_blocks": [],
+      "cues": [],
+      "event_cursor": 0,
+      "stage": {
+        "background_asset_id": "bg_yongding_gate_dusk",
+        "character_asset_id": null,
+        "visibility_mode": "offstage"
+      },
+      "seen_cg_asset_ids": []
+    },
+    "expected_public": {
+      "campaign_id": "sample4",
+      "branch_id": "route4",
+      "active_branch_id": "route4",
+      "title": "雪落无声",
+      "story_version": "v19.0",
+      "session_revision": 0,
+      "state_version": 0,
+      "turn_id": null,
+      "turn_phase": null,
+      "response_point": {
+        "type": "free_action"
+      },
+      "scene_meta": {
+        "lunar_date": "顺治六年二月初十",
+        "time_of_day": "傍晚",
+        "location_label": "永定门外"
+      },
+      "intro_pending": false,
+      "specialty": null,
+      "pending_decision": null,
+      "allowed_commands": [
+        "player_action",
+        "ooc_question"
+      ],
+      "latest_blocks": [],
+      "cues": [],
+      "event_cursor": 0,
+      "stage": {
+        "background_asset_id": "bg_yongding_gate_dusk",
+        "character_asset_id": null,
+        "visibility_mode": "offstage"
+      },
+      "seen_cg_asset_ids": []
+    },
+    "checks": [
+      "同 ID 重放返回同一受理",
+      "失败恢复原骰",
+      "取消后迟到结果无效",
+      "跨分支旧会话版本无效"
+    ]
+  }
+}

@@ -1,0 +1,1094 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { getDemoFaultController } from '../api/adapter';
+import type { ConnectionTestResult, ModelOption, ModelProviderKind } from '../contracts/public';
+import {
+  IconClose,
+  IconDownload,
+  IconFolder,
+  IconKey,
+  IconMoon,
+  IconRefresh,
+  IconSun,
+  IconUpload
+} from '../design/icons';
+import { getDesktopBridge } from '../platform/desktopWindow';
+import { usePreserveScroll } from '../platform/usePreserveScroll';
+import type { GameSessionController } from '../session/useGameSession';
+import '../play/play.css';
+
+interface SettingsViewProps {
+  session: GameSessionController;
+  active?: boolean;
+}
+
+interface ProviderPreset {
+  id: string;
+  label: string;
+  provider: ModelProviderKind;
+  baseUrl: string;
+  model: string;
+}
+
+/** Non-secret saved model profile metadata (API keys NEVER touch localStorage). */
+interface SavedModelProfile {
+  id: string;
+  label: string;
+  provider: ModelProviderKind;
+  base_url: string;
+  model_id: string;
+  temperature: number;
+  max_tokens: number;
+  timeout_seconds: number;
+}
+
+const SAVED_PROFILES_KEY = 'xueluo_saved_model_profiles_v1';
+
+function loadSavedProfiles(): SavedModelProfile[] {
+  try {
+    const raw = localStorage.getItem(SAVED_PROFILES_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistSavedProfiles(list: SavedModelProfile[]): void {
+  try {
+    localStorage.setItem(SAVED_PROFILES_KEY, JSON.stringify(list));
+  } catch {
+    // ignore
+  }
+}
+
+const PROVIDER_PRESETS: ProviderPreset[] = [
+  {
+    id: 'zhipu-coding',
+    label: '智谱 Coding',
+    provider: 'openai_compatible',
+    baseUrl: 'https://open.bigmodel.cn/api/coding/paas/v4',
+    model: 'glm-4.7'
+  },
+  {
+    id: 'deepseek',
+    label: 'DeepSeek',
+    provider: 'openai_compatible',
+    baseUrl: 'https://api.deepseek.com/v1',
+    model: 'deepseek-chat'
+  },
+  {
+    id: 'siliconflow',
+    label: '硅基流动',
+    provider: 'openai_compatible',
+    baseUrl: 'https://api.siliconflow.cn/v1',
+    model: 'deepseek-ai/DeepSeek-V3'
+  },
+  {
+    id: 'gemini',
+    label: 'Gemini',
+    provider: 'gemini',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    model: 'gemini-2.5-pro'
+  },
+  {
+    id: 'openai',
+    label: 'OpenAI',
+    provider: 'openai_compatible',
+    baseUrl: 'https://api.openai.com/v1',
+    model: 'gpt-4o-mini'
+  },
+  {
+    id: 'claude',
+    label: 'Claude',
+    provider: 'anthropic',
+    baseUrl: 'https://api.anthropic.com/v1',
+    model: 'claude-sonnet-4-20250514'
+  }
+];
+
+/**
+ * 小笺 — Crisp macOS-style consumer Preferences.
+ * Short human labels, one-click API presets, real file backup/restore,
+ * and developer options tucked cleanly behind progressive disclosure.
+ */
+export function SettingsView({ session, active = true }: SettingsViewProps) {
+  const { prefs, updatePrefs, modelConfig, builtinModel } = session;
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const { recordScroll } = usePreserveScroll(scrollRef, active);
+  const [modelMode, setModelMode] = useState<'builtin' | 'custom'>(
+    builtinModel.available && builtinModel.active ? 'builtin' : 'custom'
+  );
+
+  const [provider, setProvider] = useState<ModelProviderKind>(
+    modelConfig?.provider ?? 'openai_compatible'
+  );
+  const [baseUrl, setBaseUrl] = useState(modelConfig?.base_url ?? 'https://api.deepseek.com/v1');
+  const [modelId, setModelId] = useState(modelConfig?.model_id ?? 'deepseek-chat');
+  const [temperature, setTemperature] = useState(modelConfig?.temperature ?? 0.7);
+  const [maxTokens, setMaxTokens] = useState(modelConfig?.max_tokens ?? 4096);
+  const [timeoutSeconds, setTimeoutSeconds] = useState(modelConfig?.timeout_seconds ?? 45);
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [savedProfiles, setSavedProfiles] = useState<SavedModelProfile[]>(loadSavedProfiles);
+  const [profileHostHint, setProfileHostHint] = useState<string | null>(null);
+  const [testResult, setTestResult] = useState<ConnectionTestResult | null>(null);
+  const [testing, setTesting] = useState(false);
+
+  const desktop = getDesktopBridge();
+
+  const [fetchedModels, setFetchedModels] = useState<ModelOption[]>([]);
+  const [modelsOpen, setModelsOpen] = useState(false);
+  const [fetchingModels, setFetchingModels] = useState(false);
+  const [modelFilter, setModelFilter] = useState('');
+  const [modelsNotice, setModelsNotice] = useState<string | null>(null);
+
+  const [archivePassphrase, setArchivePassphrase] = useState('');
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const faultCtrl = getDemoFaultController();
+  const [faultState, setFaultState] = useState(faultCtrl.getFaultState());
+
+  useEffect(() => {
+    if (builtinModel.available && builtinModel.active) {
+      setModelMode('builtin');
+    } else if (!builtinModel.available) {
+      setModelMode('custom');
+    }
+  }, [builtinModel.available, builtinModel.active]);
+
+  useEffect(() => {
+    if (!modelConfig) return;
+    setProvider(modelConfig.provider);
+    setBaseUrl(modelConfig.base_url);
+    setModelId(modelConfig.model_id);
+    setTemperature(modelConfig.temperature ?? 0.7);
+    setMaxTokens(modelConfig.max_tokens ?? 4096);
+    setTimeoutSeconds(modelConfig.timeout_seconds ?? 45);
+  }, [modelConfig]);
+
+  const applyPreset = (preset: ProviderPreset) => {
+    setProvider(preset.provider);
+    setBaseUrl(preset.baseUrl);
+    setModelId(preset.model);
+    setTestResult(null);
+    setFetchedModels([]);
+    setModelsOpen(false);
+    setModelsNotice(null);
+  };
+
+  const handleFetchModels = async () => {
+    setFetchingModels(true);
+    setModelsNotice(null);
+    try {
+      const res = await session.listAvailableModels({
+        provider,
+        base_url: baseUrl,
+        api_key: apiKeyInput.trim() || undefined
+      });
+      setModelsNotice(res.message);
+      if (res.ok && res.models.length > 0) {
+        setFetchedModels(res.models);
+        setModelsOpen(true);
+        setModelFilter('');
+      }
+    } finally {
+      setFetchingModels(false);
+    }
+  };
+
+  const filteredModels = useMemo(() => {
+    const q = modelFilter.trim().toLowerCase();
+    if (!q) return fetchedModels;
+    return fetchedModels.filter(
+      (m) => m.id.toLowerCase().includes(q) || (m.label && m.label.toLowerCase().includes(q))
+    );
+  }, [fetchedModels, modelFilter]);
+
+  const handleSaveApi = async () => {
+    const saved = await session.saveModelSettings({
+      provider,
+      base_url: baseUrl,
+      model_id: modelId,
+      api_key: apiKeyInput.trim() || undefined,
+      temperature,
+      max_tokens: maxTokens,
+      timeout_seconds: timeoutSeconds,
+      runtime_mode: session.engineKind === 'real_local_engine' ? 'local_direct_api' : 'demo_fixture'
+    });
+    if (saved) {
+      const profileId = `${provider}|${baseUrl.trim()}|${modelId.trim()}`;
+      const shortModel = modelId.trim().split('/').pop() || modelId.trim();
+      const next: SavedModelProfile[] = [
+        {
+          id: profileId,
+          label: shortModel,
+          provider,
+          base_url: baseUrl.trim(),
+          model_id: modelId.trim(),
+          temperature,
+          max_tokens: maxTokens,
+          timeout_seconds: timeoutSeconds
+        },
+        ...savedProfiles.filter((p) => p.id !== profileId)
+      ].slice(0, 8);
+      setSavedProfiles(next);
+      persistSavedProfiles(next);
+    }
+    setApiKeyInput('');
+  };
+
+  const applySavedProfile = async (profile: SavedModelProfile) => {
+    const prevHost = (() => {
+      try {
+        return new URL(baseUrl).host;
+      } catch {
+        return baseUrl;
+      }
+    })();
+    const nextHost = (() => {
+      try {
+        return new URL(profile.base_url).host;
+      } catch {
+        return profile.base_url;
+      }
+    })();
+    setProvider(profile.provider);
+    setBaseUrl(profile.base_url);
+    setModelId(profile.model_id);
+    setTemperature(profile.temperature);
+    setMaxTokens(profile.max_tokens);
+    setTimeoutSeconds(profile.timeout_seconds);
+    setApiKeyInput('');
+    setTestResult(null);
+    setProfileHostHint(
+      prevHost !== nextHost
+        ? '已切换至不同服务商线路；本机仅存一份主密钥，如测试未通过请填入该线路对应 API Key。'
+        : null
+    );
+    await session.saveModelSettings({
+      provider: profile.provider,
+      base_url: profile.base_url,
+      model_id: profile.model_id,
+      temperature: profile.temperature,
+      max_tokens: profile.max_tokens,
+      timeout_seconds: profile.timeout_seconds,
+      runtime_mode: session.engineKind === 'real_local_engine' ? 'local_direct_api' : 'demo_fixture'
+    });
+  };
+
+  const removeSavedProfile = (profileId: string) => {
+    const next = savedProfiles.filter((p) => p.id !== profileId);
+    setSavedProfiles(next);
+    persistSavedProfiles(next);
+  };
+
+  const handleClearKey = async () => {
+    await session.saveModelSettings({
+      provider,
+      base_url: baseUrl,
+      model_id: modelId,
+      clear_api_key: true,
+      temperature,
+      max_tokens: maxTokens,
+      timeout_seconds: timeoutSeconds,
+      runtime_mode: session.engineKind === 'real_local_engine' ? 'local_direct_api' : 'demo_fixture'
+    });
+    setApiKeyInput('');
+    setTestResult(null);
+  };
+
+  const handleTestConnection = async () => {
+    setTesting(true);
+    try {
+      const res =
+        modelMode === 'builtin' && builtinModel.active
+          ? await session.testModelSettings()
+          : await session.testModelSettings({
+              provider,
+              base_url: baseUrl,
+              model_id: modelId,
+              api_key: apiKeyInput.trim() || undefined,
+              temperature,
+              max_tokens: maxTokens,
+              timeout_seconds: timeoutSeconds,
+              runtime_mode:
+                session.engineKind === 'real_local_engine' ? 'local_direct_api' : 'demo_fixture'
+            });
+      setTestResult(res);
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const handleDownloadArchive = async () => {
+    const json = await session.exportArchiveJson(archivePassphrase);
+    if (!json) return;
+    const defaultName = `雪落无声_存档_${new Date().toISOString().slice(0, 10)}.json`;
+    if (desktop?.files) {
+      const res = await desktop.files.saveText({
+        title: '导出存档文件',
+        defaultName,
+        content: json,
+        filters: [{ name: '雪落无声存档 (JSON)', extensions: ['json'] }]
+      });
+      if (!res.canceled) {
+        session.showToast('存档文件已导出');
+      }
+      return;
+    }
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = defaultName;
+    a.click();
+    URL.revokeObjectURL(url);
+    session.showToast('存档文件已导出');
+  };
+
+  const handleImportClick = async () => {
+    if (desktop?.files) {
+      const res = await desktop.files.openText({
+        title: '选择要导入的存档文件',
+        filters: [{ name: '雪落无声存档 (JSON)', extensions: ['json'] }]
+      });
+      if (!res.canceled && typeof res.content === 'string') {
+        await session.importArchiveJson(res.content, archivePassphrase);
+      }
+      return;
+    }
+    fileInputRef.current?.click();
+  };
+
+  const handleArchiveFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      await session.importArchiveJson(text, archivePassphrase);
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const isRealEngine = session.engineKind === 'real_local_engine';
+
+  return (
+    <div ref={scrollRef} className="page-scroll-shell mac-scroll" onScroll={recordScroll}>
+      <div className="page-container">
+        <div className="page-head">
+          <div>
+            <h1 className="page-title">小笺</h1>
+          </div>
+        </div>
+
+        {/* 1. Model Connection */}
+        <section className="mac-section">
+          <h2 className="mac-section-title">
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+              <IconKey size={16} />
+              模型连接
+            </span>
+          </h2>
+          <div className="mac-group">
+            {builtinModel.available && (
+              <div className="mac-row">
+                <div className="mac-row-info">
+                  <span className="mac-row-label">连接方式</span>
+                  <span className="mac-row-desc">
+                    {modelMode === 'builtin'
+                      ? '当前使用内置体验线路，无需自行配置密钥'
+                      : '自定义填写你的大模型 API 接口与密钥'}
+                  </span>
+                </div>
+                <div className="segmented-control">
+                  <button
+                    type="button"
+                    className={`segmented-btn ${modelMode === 'builtin' ? 'is-active' : ''}`}
+                    onClick={() => {
+                      setModelMode('builtin');
+                      setTestResult(null);
+                      if (!builtinModel.active) {
+                        void session.useBuiltinModel();
+                      }
+                    }}
+                  >
+                    内置体验
+                  </button>
+                  <button
+                    type="button"
+                    className={`segmented-btn ${modelMode === 'custom' ? 'is-active' : ''}`}
+                    onClick={() => {
+                      setModelMode('custom');
+                      setTestResult(null);
+                    }}
+                  >
+                    自定义 API
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {builtinModel.available && modelMode === 'builtin' ? (
+              <div className="mac-row">
+                <div className="mac-row-info">
+                  <span className="mac-row-label">{builtinModel.label || '内置体验模型'}</span>
+                  {testResult ? (
+                    <span
+                      className="mac-row-desc"
+                      style={{ color: testResult.ok ? 'var(--ink-primary)' : 'var(--cinnabar)' }}
+                    >
+                      {testResult.message}
+                    </span>
+                  ) : (
+                    <span className="mac-row-desc">
+                      {builtinModel.active ? '已就绪，可直接返回行记游玩。' : '点击下方即可启用。'}
+                    </span>
+                  )}
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {!builtinModel.active && (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => void session.useBuiltinModel()}
+                    >
+                      启用内置模型
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    disabled={testing}
+                    onClick={() => void handleTestConnection()}
+                  >
+                    {testing ? '测试中…' : '测试连接'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+            <div className="mac-row">
+              <span className="mac-row-label">常用预设</span>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {PROVIDER_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className={`quick-prompt-chip ${
+                      baseUrl.includes(new URL(preset.baseUrl).host) ? 'is-active' : ''
+                    }`}
+                    style={
+                      baseUrl.includes(new URL(preset.baseUrl).host)
+                        ? {
+                            background: 'var(--pine-accent)',
+                            borderColor: 'var(--pine-accent)',
+                            color: 'var(--pine-accent-ink)'
+                          }
+                        : undefined
+                    }
+                    onClick={() => applyPreset(preset)}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {savedProfiles.length > 0 && (
+              <div className="mac-row">
+                <span className="mac-row-label">已保存配置</span>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {savedProfiles.map((prof) => {
+                    const isCurrent =
+                      prof.provider === provider &&
+                      prof.base_url === baseUrl.trim() &&
+                      prof.model_id === modelId.trim();
+                    return (
+                      <span
+                        key={prof.id}
+                        className={`saved-profile-chip ${isCurrent ? 'is-current' : ''}`}
+                      >
+                        <button
+                          type="button"
+                          className="saved-profile-chip-btn"
+                          onClick={() => void applySavedProfile(prof)}
+                          title={`${prof.base_url} · ${prof.model_id}`}
+                        >
+                          {prof.label}
+                        </button>
+                        <button
+                          type="button"
+                          className="saved-profile-chip-del"
+                          onClick={() => removeSavedProfile(prof.id)}
+                          aria-label={`移除配置 ${prof.label}`}
+                        >
+                          <IconClose size={11} />
+                        </button>
+                      </span>
+                    );
+                  })}
+                </div>
+                {profileHostHint && (
+                  <span className="mac-row-desc" style={{ width: '100%', color: 'var(--cinnabar)' }}>
+                    {profileHostHint}
+                  </span>
+                )}
+              </div>
+            )}
+
+            <div className="form-grid-2">
+              <div className="form-field">
+                <label className="form-label" htmlFor="api-provider">
+                  协议
+                </label>
+                <select
+                  id="api-provider"
+                  className="mac-input"
+                  value={provider}
+                  onChange={(e) => setProvider(e.target.value as ModelProviderKind)}
+                >
+                  <option value="openai_compatible">OpenAI 兼容</option>
+                  <option value="gemini">Gemini</option>
+                  <option value="anthropic">Claude</option>
+                </select>
+              </div>
+
+              <div className="form-field">
+                <label className="form-label" htmlFor="api-base-url">
+                  接口地址
+                </label>
+                <input
+                  id="api-base-url"
+                  className="mac-input"
+                  value={baseUrl}
+                  onChange={(e) => setBaseUrl(e.target.value)}
+                  placeholder="https://api.deepseek.com/v1"
+                />
+              </div>
+
+              <div className="form-field span-2">
+                <label className="form-label" htmlFor="api-secret">
+                  API Key（{modelConfig?.has_api_key ? '已保存' : '未填写'}）
+                </label>
+                <input
+                  id="api-secret"
+                  type="password"
+                  className="mac-input"
+                  value={apiKeyInput}
+                  onChange={(e) => setApiKeyInput(e.target.value)}
+                  placeholder={modelConfig?.has_api_key ? '留空保持不变' : 'sk-...'}
+                  autoComplete="off"
+                />
+              </div>
+
+              <div className="form-field span-2">
+                <label className="form-label" htmlFor="api-model">
+                  模型{modelsNotice ? ` · ${modelsNotice}` : ''}
+                </label>
+                <div className="model-input-row">
+                  <input
+                    id="api-model"
+                    className="mac-input"
+                    value={modelId}
+                    onChange={(e) => setModelId(e.target.value)}
+                    placeholder="拉取后选择，或手动输入模型名"
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    style={{ flexShrink: 0 }}
+                    disabled={fetchingModels}
+                    onClick={() => void handleFetchModels()}
+                  >
+                    <IconRefresh size={14} />
+                    <span>{fetchingModels ? '拉取中…' : '拉取模型'}</span>
+                  </button>
+                  {fetchedModels.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-subtle"
+                      style={{ flexShrink: 0 }}
+                      onClick={() => setModelsOpen((o) => !o)}
+                    >
+                      {modelsOpen ? '收起' : '选择'}
+                    </button>
+                  )}
+                </div>
+
+                {modelsOpen && fetchedModels.length > 0 && (
+                  <div className="model-picker-panel">
+                    <div className="model-picker-head">
+                      <input
+                        type="text"
+                        className="model-picker-search"
+                        value={modelFilter}
+                        onChange={(e) => setModelFilter(e.target.value)}
+                        placeholder="搜索模型名…"
+                        aria-label="搜索模型"
+                      />
+                      <span className="model-picker-count tabular">
+                        {filteredModels.length} / {fetchedModels.length}
+                      </span>
+                    </div>
+                    <div className="model-picker-list mac-scroll" role="listbox" aria-label="可用模型列表">
+                      {filteredModels.length === 0 ? (
+                        <div style={{ padding: '14px 10px', fontSize: 12.5, color: 'var(--ink-secondary)' }}>
+                          未匹配到模型，可直接在上方手动输入。
+                        </div>
+                      ) : (
+                        filteredModels.map((opt) => {
+                          const selected = opt.id === modelId;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              role="option"
+                              aria-selected={selected}
+                              className={`model-picker-item ${selected ? 'is-selected' : ''}`}
+                              onClick={() => {
+                                setModelId(opt.id);
+                                setModelsOpen(false);
+                              }}
+                            >
+                              <span>{opt.id}</span>
+                              {opt.label && <span className="model-picker-item-sub">{opt.label}</span>}
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <details style={{ borderTop: '1px solid var(--hairline)' }}>
+              <summary
+                style={{
+                  cursor: 'pointer',
+                  padding: '11px 18px',
+                  fontSize: 12.5,
+                  color: 'var(--ink-secondary)',
+                  listStyle: 'none'
+                }}
+              >
+                高级参数 · 温度 {temperature.toFixed(1)} · 上限 {maxTokens} · 超时 {timeoutSeconds}s
+              </summary>
+              <div className="form-grid-2" style={{ paddingTop: 4 }}>
+                <div className="form-field">
+                  <label className="form-label tabular" htmlFor="api-temp">
+                    温度（{temperature.toFixed(1)}）
+                  </label>
+                  <input
+                    id="api-temp"
+                    type="range"
+                    min={0.1}
+                    max={1.2}
+                    step={0.1}
+                    value={temperature}
+                    onChange={(e) => setTemperature(Number(e.target.value))}
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="form-label tabular" htmlFor="api-timeout">
+                    超时（秒）
+                  </label>
+                  <input
+                    id="api-timeout"
+                    type="number"
+                    min={15}
+                    max={180}
+                    className="mac-input"
+                    value={timeoutSeconds}
+                    onChange={(e) =>
+                      setTimeoutSeconds(Math.max(15, Math.min(180, Number(e.target.value) || 45)))
+                    }
+                  />
+                </div>
+              </div>
+            </details>
+
+            <div className="mac-row">
+              <div className="mac-row-info">
+                {testResult ? (
+                  <span
+                    className="mac-row-desc"
+                    style={{ color: testResult.ok ? 'var(--ink-primary)' : 'var(--cinnabar)' }}
+                  >
+                    {testResult.message}
+                  </span>
+                ) : (
+                  <span className="mac-row-desc">密钥仅保存在本机。</span>
+                )}
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {modelConfig?.has_api_key && (
+                  <button type="button" className="btn btn-subtle" onClick={() => void handleClearKey()}>
+                    清除
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={testing}
+                  onClick={() => void handleTestConnection()}
+                >
+                  {testing ? '测试中…' : '测试连接'}
+                </button>
+                <button type="button" className="btn btn-primary" onClick={() => void handleSaveApi()}>
+                  保存
+                </button>
+              </div>
+            </div>
+              </>
+            )}
+          </div>
+        </section>
+
+        {/* 2. Reading & Appearance */}
+        <section className="mac-section">
+          <h2 className="mac-section-title">阅读与外观</h2>
+          <div className="mac-group">
+            <div className="mac-row">
+              <span className="mac-row-label">主题</span>
+              <div className="segmented-control">
+                <button
+                  type="button"
+                  className={`segmented-btn ${prefs.theme === 'paper' ? 'is-active' : ''}`}
+                  onClick={() => updatePrefs({ theme: 'paper' })}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    <IconSun size={13} />
+                    宣纸
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={`segmented-btn ${prefs.theme === 'ink' ? 'is-active' : ''}`}
+                  onClick={() => updatePrefs({ theme: 'ink' })}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    <IconMoon size={13} />
+                    墨卷
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            <div className="mac-row">
+              <span className="mac-row-label">正文字体</span>
+              <div className="segmented-control" role="tablist" aria-label="正文字体">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={prefs.readerFont === 'serif'}
+                  className={`segmented-btn ${prefs.readerFont === 'serif' ? 'is-active' : ''}`}
+                  onClick={() => updatePrefs({ readerFont: 'serif' })}
+                >
+                  书卷宋体
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={prefs.readerFont === 'kai'}
+                  className={`segmented-btn ${prefs.readerFont === 'kai' ? 'is-active' : ''}`}
+                  onClick={() => updatePrefs({ readerFont: 'kai' })}
+                >
+                  温润楷体
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={prefs.readerFont === 'sans'}
+                  className={`segmented-btn ${prefs.readerFont === 'sans' ? 'is-active' : ''}`}
+                  onClick={() => updatePrefs({ readerFont: 'sans' })}
+                >
+                  清晰黑体
+                </button>
+              </div>
+            </div>
+
+            <div className="mac-row">
+              <span className="mac-row-label tabular">字号 · {prefs.fontSizePx}px</span>
+              <input
+                type="range"
+                min={15}
+                max={22}
+                step={0.5}
+                value={prefs.fontSizePx}
+                onChange={(e) => updatePrefs({ fontSizePx: Number(e.target.value) })}
+                aria-label="正文字号"
+              />
+            </div>
+
+            <div className="mac-row">
+              <span className="mac-row-label tabular">行距 · {prefs.lineHeight.toFixed(2)}</span>
+              <input
+                type="range"
+                min={1.65}
+                max={2.15}
+                step={0.05}
+                value={prefs.lineHeight}
+                onChange={(e) => updatePrefs({ lineHeight: Number(e.target.value) })}
+                aria-label="正文行距"
+              />
+            </div>
+
+            <div className="reader-preview-box" aria-label="排版实时预览">
+              <p className="reader-preview-prose">
+                永定门外暮色渐沉，残雪压在城砖缝里，风过处卷起一阵干冷的灰尘。
+              </p>
+              <p className="reader-preview-dialogue">「客官若要进城，还请往后头排队。」</p>
+            </div>
+
+            <div className="mac-row">
+              <span className="mac-row-label tabular">
+                音量 ·{' '}
+                {prefs.audioMuted || !session.audioPlaying
+                  ? '静音'
+                  : `${Math.round(prefs.audioVolume * 100)}%`}
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={prefs.audioMuted || !session.audioPlaying ? 0 : prefs.audioVolume}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  void session.setAudioVolumeFromSettings(val);
+                }}
+                aria-label="音频音量"
+              />
+            </div>
+
+            <div className="mac-row">
+              <span className="mac-row-label">动效</span>
+              <div className="segmented-control">
+                <button
+                  type="button"
+                  className={`segmented-btn ${!prefs.reducedMotion ? 'is-active' : ''}`}
+                  onClick={() => updatePrefs({ reducedMotion: false })}
+                >
+                  标准
+                </button>
+                <button
+                  type="button"
+                  className={`segmented-btn ${prefs.reducedMotion ? 'is-active' : ''}`}
+                  onClick={() => updatePrefs({ reducedMotion: true })}
+                >
+                  减弱
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 3. Save Backup & Transfer */}
+        <section className="mac-section">
+          <h2 className="mac-section-title">存档备份</h2>
+          <div className="mac-group">
+            <div className="mac-row">
+              <div className="mac-row-info">
+                <label className="mac-row-label" htmlFor="archive-passphrase">
+                  迁档口令（选填）
+                </label>
+                <span className="mac-row-desc">手机与电脑互传存档时填入相同口令</span>
+              </div>
+              <input
+                id="archive-passphrase"
+                type="password"
+                className="mac-input"
+                style={{ maxWidth: 220 }}
+                value={archivePassphrase}
+                onChange={(e) => setArchivePassphrase(e.target.value)}
+                placeholder="本机备份可留空"
+                autoComplete="off"
+              />
+            </div>
+
+            <div className="mac-row">
+              <div className="mac-row-info">
+                <span className="mac-row-label">导入 / 导出</span>
+                <span className="mac-row-desc">导入会建立新存档，不覆盖现有进度</span>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {desktop?.files && (
+                  <button
+                    type="button"
+                    className="btn btn-subtle"
+                    onClick={() => void desktop.files?.openDataFolder()}
+                  >
+                    <IconFolder size={14} />
+                    <span>打开目录</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={!session.snapshot}
+                  onClick={() => void handleDownloadArchive()}
+                >
+                  <IconDownload size={14} />
+                  <span>导出存档</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => void handleImportClick()}
+                >
+                  <IconUpload size={14} />
+                  <span>导入存档</span>
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  style={{ display: 'none' }}
+                  onChange={(e) => void handleArchiveFileSelected(e)}
+                />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 4. Keyboard Shortcuts Reference (Desktop convenience, collapsed by default) */}
+        <details className="mac-section">
+          <summary
+            style={{
+              cursor: 'pointer',
+              fontSize: 13.5,
+              color: 'var(--ink-secondary)',
+              listStyle: 'none',
+              padding: '4px 2px'
+            }}
+          >
+            桌面快捷键一览
+          </summary>
+
+          <div className="mac-group" style={{ marginTop: 10 }}>
+            <div className="shortcut-grid">
+              <div className="shortcut-item">
+                <span>收起 / 展开导航栏</span>
+                <kbd className="shortcut-kbd">Ctrl + \</kbd>
+              </div>
+              <div className="shortcut-item">
+                <span>切换卷首 / 行记 / 旧卷 / 小笺</span>
+                <kbd className="shortcut-kbd">Ctrl + 1–4</kbd>
+              </div>
+              <div className="shortcut-item">
+                <span>收起 / 展开人物戏台</span>
+                <kbd className="shortcut-kbd">Ctrl + B</kbd>
+              </div>
+              <div className="shortcut-item">
+                <span>查看方知宥近况</span>
+                <kbd className="shortcut-kbd">Ctrl + I</kbd>
+              </div>
+              <div className="shortcut-item">
+                <span>切换宣纸 / 寒夜墨卷</span>
+                <kbd className="shortcut-kbd">Ctrl + T</kbd>
+              </div>
+              <div className="shortcut-item">
+                <span>画卷图鉴翻页 / 关闭</span>
+                <kbd className="shortcut-kbd">← / → / Esc</kbd>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        {/* 5. Developer Options — discreetly collapsed by default */}
+        <details className="mac-section">
+          <summary
+            style={{
+              cursor: 'pointer',
+              fontSize: 13.5,
+              color: 'var(--ink-secondary)',
+              listStyle: 'none',
+              padding: '4px 2px'
+            }}
+          >
+            开发者选项
+          </summary>
+
+          <div className="mac-group" style={{ marginTop: 10 }}>
+            <div className="mac-row">
+              <div className="mac-row-info">
+                <span className="mac-row-label">调试入口与差分栏</span>
+                <span className="mac-row-desc">在卷首显示 S01–S03 检查点，在戏台显示立绘差分条</span>
+              </div>
+              <button
+                type="button"
+                className={`btn ${prefs.developerMode ? 'btn-primary' : 'btn-ghost'}`}
+                onClick={() => updatePrefs({ developerMode: !prefs.developerMode })}
+              >
+                {prefs.developerMode ? '已开启' : '关闭'}
+              </button>
+            </div>
+
+            <div className="mac-row">
+              <div className="mac-row-info">
+                <span className="mac-row-label">运行模式</span>
+                <span className="mac-row-desc">
+                  {isRealEngine
+                    ? `本地引擎 · ${session.sqliteFileHint ?? 'SQLite'}`
+                    : '离线演示夹具（无需 API Key）'}
+                </span>
+              </div>
+              <div className="segmented-control">
+                <button
+                  type="button"
+                  className={`segmented-btn ${isRealEngine ? 'is-active' : ''}`}
+                  disabled={!session.realEngineAvailable || session.busy}
+                  onClick={() => void session.switchEngineKind('real_local_engine')}
+                >
+                  本地引擎
+                </button>
+                <button
+                  type="button"
+                  className={`segmented-btn ${!isRealEngine ? 'is-active' : ''}`}
+                  disabled={session.busy}
+                  onClick={() => void session.switchEngineKind('demo_fixture')}
+                >
+                  离线演示
+                </button>
+              </div>
+            </div>
+
+            {!isRealEngine && (
+              <div className="mac-row">
+                <span className="mac-row-label">故障注入</span>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    disabled={!session.snapshot}
+                    onClick={() => {
+                      session.triggerExternalConflictDemo();
+                      session.setSection('play');
+                    }}
+                  >
+                    版本冲突
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn ${faultState.disconnectNextCommand ? 'btn-cinnabar' : 'btn-ghost'}`}
+                    onClick={() => {
+                      setFaultState(
+                        faultCtrl.setFaultState({
+                          disconnectNextCommand: !faultState.disconnectNextCommand
+                        })
+                      );
+                    }}
+                  >
+                    {faultState.disconnectNextCommand ? '断线已武装' : '模拟断线'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </details>
+      </div>
+    </div>
+  );
+}

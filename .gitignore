@@ -1,0 +1,34 @@
+# Dependencies & build artifacts
+node_modules/
+coverage/
+dist/
+dist-electron/
+dist-android/
+release/
+android/
+.vite/
+*.tsbuildinfo
+
+# Local saves, SQLite databases & secrets (NEVER commit)
+.local-data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.env
+.env.local
+.env.*.local
+**/builtin-model.local.json
+secrets.json
+secrets.dpapi.json
+
+# Packaged binaries & archives
+*.exe
+*.apk
+*.aab
+*.zip
+
+# OS & Python cache
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc

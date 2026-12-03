@@ -1,0 +1,127 @@
+﻿param(
+  [ValidateSet('debug', 'release')]
+  [string]$BuildType = 'debug',
+  [switch]$OpenFolder
+)
+
+$ErrorActionPreference = 'Stop'
+$frontendDir = Resolve-Path (Join-Path $PSScriptRoot '..')
+Set-Location $frontendDir
+
+Write-Host "`n=== 《哀鸿 · 雪落无声》Android 独立 APK 一键构建 ($BuildType) ===" -ForegroundColor Cyan
+
+if (-not (Get-Command npm.cmd -ErrorAction SilentlyContinue)) {
+  throw '未检测到 Node.js / npm，请先安装 Node.js 22+。'
+}
+
+if (-not (Get-Command java -ErrorAction SilentlyContinue) -and (Test-Path 'C:\Android\jdk-17\bin\java.exe')) {
+  $env:JAVA_HOME = 'C:\Android\jdk-17'
+  $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
+}
+if (-not $env:ANDROID_HOME -and -not $env:ANDROID_SDK_ROOT -and (Test-Path 'C:\Android\Sdk')) {
+  $env:ANDROID_HOME = 'C:\Android\Sdk'
+  $env:ANDROID_SDK_ROOT = 'C:\Android\Sdk'
+}
+
+if (-not (Get-Command java -ErrorAction SilentlyContinue)) {
+  Write-Host '未检测到 JDK 17（java）。' -ForegroundColor Red
+  Write-Host '提示：若不想在本机安装 JDK 17 与 Android Studio，可直接将仓库推送至 GitHub，' -ForegroundColor Yellow
+  Write-Host '      在 Actions -> "Build Dual Platform Release" 一键云端生成 Android APK 与 Windows EXE。' -ForegroundColor Yellow
+  exit 1
+}
+
+if (-not $env:ANDROID_HOME -and -not $env:ANDROID_SDK_ROOT) {
+  Write-Host '未检测到 ANDROID_HOME / ANDROID_SDK_ROOT 环境变量，请先安装 Android SDK 或使用 GitHub Actions 云端打包。' -ForegroundColor Red
+  exit 1
+}
+
+if (-not (Test-Path (Join-Path $frontendDir 'node_modules'))) {
+  Write-Host '[1/7] 安装前端依赖...' -ForegroundColor Yellow
+  npm.cmd install
+}
+
+if (-not (Test-Path (Join-Path $frontendDir 'node_modules\@capacitor\android'))) {
+  Write-Host '[2/7] 安装 Capacitor 6 Android 原生插件...' -ForegroundColor Yellow
+  npm.cmd install @capacitor/cli@6 @capacitor/android@6 @capacitor/app@6 @capacitor/keyboard@6 @capacitor/status-bar@6 @capacitor/preferences@6 @capacitor-community/sqlite@6
+}
+
+Write-Host '[3/7] 类型检查、边界扫描与 Web 构建...' -ForegroundColor Yellow
+npm.cmd run typecheck
+npm.cmd run check:public-boundary
+npm.cmd run build
+
+Write-Host '[4/7] 打包 Android WebView 独立内嵌引擎...' -ForegroundColor Yellow
+npm.cmd run build:engine:android
+Copy-Item -LiteralPath (Join-Path $frontendDir 'dist-android\android-engine.mjs') -Destination (Join-Path $frontendDir 'dist\android-engine.mjs') -Force
+node .\scripts\stage-builtin-model.mjs --android
+
+if (-not (Test-Path (Join-Path $frontendDir 'android'))) {
+  Write-Host '[5/7] 初始化 Capacitor Android 工程...' -ForegroundColor Yellow
+  npx.cmd cap add android
+}
+
+Write-Host '[6/7] 同步 Capacitor 资源、应用图标与只读原稿...' -ForegroundColor Yellow
+npx.cmd cap sync android
+node .\scripts\stage-android-story.mjs
+if (Get-Command python -ErrorAction SilentlyContinue) {
+  python .\scripts\stage-android-icons.py
+} else {
+  $iconPng = Join-Path $frontendDir 'electron\icon.png'
+  if (Test-Path $iconPng) {
+    $mipmapDir = Join-Path $frontendDir 'android\app\src\main\res\mipmap-xxxhdpi'
+    New-Item -ItemType Directory -Force -Path $mipmapDir | Out-Null
+    Copy-Item -LiteralPath $iconPng -Destination (Join-Path $mipmapDir 'ic_launcher.png') -Force
+    Copy-Item -LiteralPath $iconPng -Destination (Join-Path $mipmapDir 'ic_launcher_round.png') -Force
+  }
+}
+
+Write-Host "[7/7] 编译 Android APK ($BuildType)..." -ForegroundColor Yellow
+Get-ChildItem (Join-Path $frontendDir 'android\app\src\main\assets\public\assets') -Filter '*.map' -ErrorAction SilentlyContinue | Remove-Item -Force
+$gradleProps = Join-Path $frontendDir 'android\gradle.properties'
+if (Test-Path $gradleProps) {
+  $propsText = Get-Content -LiteralPath $gradleProps -Raw
+  if ($propsText -notmatch 'android\.overridePathCheck=true') {
+    Add-Content -LiteralPath $gradleProps -Value "`nandroid.overridePathCheck=true"
+  }
+}
+
+# Use an ASCII NTFS junction when the workspace path contains non-ASCII characters (Windows AGP/aapt2 safety)
+$buildRoot = $frontendDir.Path
+$tempJunc = $null
+if ($buildRoot -match '[^\x00-\x7F]') {
+  New-Item -ItemType Directory -Force -Path 'C:\Android' | Out-Null
+  $tempJunc = 'C:\Android\xueluo_frontend_build'
+  if (Test-Path $tempJunc) { cmd.exe /c "rmdir `"$tempJunc`"" | Out-Null }
+  cmd.exe /c "mklink /J `"$tempJunc`" `"$buildRoot`"" | Out-Null
+  $buildRoot = $tempJunc
+}
+
+Push-Location (Join-Path $buildRoot 'android')
+try {
+  if ($BuildType -eq 'release') {
+    .\gradlew.bat assembleRelease --no-daemon
+    $srcApk = Join-Path $frontendDir 'android\app\build\outputs\apk\release\app-release-unsigned.apk'
+    if (-not (Test-Path $srcApk)) {
+      $srcApk = Join-Path $frontendDir 'android\app\build\outputs\apk\release\app-release.apk'
+    }
+  } else {
+    .\gradlew.bat assembleDebug --no-daemon
+    $srcApk = Join-Path $frontendDir 'android\app\build\outputs\apk\debug\app-debug.apk'
+  }
+} finally {
+  Pop-Location
+  if ($tempJunc -and (Test-Path $tempJunc)) {
+    cmd.exe /c "rmdir `"$tempJunc`"" | Out-Null
+  }
+}
+
+$releaseDir = Join-Path $frontendDir 'release'
+New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
+$pkg = Get-Content (Join-Path $frontendDir 'package.json') -Raw | ConvertFrom-Json
+$outApk = Join-Path $releaseDir ("雪落无声_{0}_Android_{1}.apk" -f $pkg.version, $BuildType)
+Copy-Item -LiteralPath $srcApk -Destination $outApk -Force
+
+Write-Host "`n构建完成！APK 输出：$outApk" -ForegroundColor Green
+if ($OpenFolder) {
+  Start-Process explorer.exe $releaseDir
+}

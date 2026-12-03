@@ -1,0 +1,463 @@
+{
+  "S01": {
+    "fixture_id": "S01",
+    "contract_version": "0.3.0",
+    "initial": {
+      "campaign_id": "sample1",
+      "branch_id": "route1",
+      "active_branch_id": "route1",
+      "title": "雪落无声",
+      "story_version": "v19.0",
+      "session_revision": 0,
+      "state_version": 0,
+      "turn_id": null,
+      "turn_phase": null,
+      "response_point": {
+        "type": "free_action"
+      },
+      "scene_meta": {
+        "lunar_date": "顺治六年二月初十",
+        "time_of_day": "傍晚",
+        "location_label": "永定门外"
+      },
+      "intro_pending": false,
+      "specialty": null,
+      "pending_decision": null,
+      "allowed_commands": [
+        "player_action",
+        "ooc_question"
+      ],
+      "latest_blocks": [],
+      "cues": [],
+      "event_cursor": 0,
+      "stage": {
+        "background_asset_id": "bg_yongding_gate_dusk",
+        "character_asset_id": null,
+        "visibility_mode": "offstage"
+      },
+      "seen_cg_asset_ids": []
+    },
+    "commands": [
+      {
+        "campaign_id": "sample1",
+        "branch_id": "route1",
+        "operation_id": "op1_0",
+        "expected_state_version": 0,
+        "expected_session_revision": 0,
+        "command_type": "player_action",
+        "payload": {
+          "text": "我侧耳，想细听前面两个人说什么。"
+        }
+      },
+      {
+        "campaign_id": "sample1",
+        "branch_id": "route1",
+        "operation_id": "op1_1",
+        "expected_state_version": 0,
+        "expected_session_revision": 2,
+        "command_type": "select_specialty",
+        "payload": {
+          "specialty_key": "cunning"
+        }
+      },
+      {
+        "campaign_id": "sample1",
+        "branch_id": "route1",
+        "operation_id": "op1_2",
+        "expected_state_version": 1,
+        "expected_session_revision": 3,
+        "command_type": "confirm_decision_gm_roll",
+        "payload": {
+          "decision_id": "decision1"
+        }
+      }
+    ],
+    "expected": {
+      "campaign_id": "sample1",
+      "branch_id": "route1",
+      "active_branch_id": "route1",
+      "title": "雪落无声",
+      "story_version": "v19.0",
+      "session_revision": 5,
+      "state_version": 2,
+      "turn_id": "turn1",
+      "turn_phase": "committed",
+      "response_point": {
+        "type": "free_action"
+      },
+      "scene_meta": {
+        "lunar_date": "顺治六年二月初十",
+        "time_of_day": "傍晚",
+        "location_label": "永定门外"
+      },
+      "intro_pending": false,
+      "specialty": "cunning",
+      "pending_decision": null,
+      "allowed_commands": [
+        "player_action",
+        "ooc_question"
+      ],
+      "latest_blocks": [
+        {
+          "block_id": "block1",
+          "turn_id": "turn1",
+          "candidate_id": "result1",
+          "seq": 0,
+          "kind": "decision_result",
+          "text": "主持教学示范，难度 10，判定成功。"
+        },
+        {
+          "candidate_id": "result1",
+          "kind": "narration",
+          "text": "矮个压低了声音。「旗里怕出痘呀。我听人说，真出了痘，旗人十个里头要死八九个，汉人也要死三四个。城门上这才加了一道查验。」",
+          "turn_id": "turn1",
+          "block_id": "clue1",
+          "seq": 1
+        }
+      ],
+      "cues": [],
+      "event_cursor": 0,
+      "stage": {
+        "background_asset_id": "bg_yongding_gate_dusk",
+        "character_asset_id": null,
+        "visibility_mode": "offstage"
+      },
+      "seen_cg_asset_ids": []
+    },
+    "allowed_channels": [],
+    "forbidden_channels": []
+  },
+  "S02": {
+    "fixture_id": "S02",
+    "contract_version": "0.3.0",
+    "initial": {
+      "campaign_id": "sample2",
+      "branch_id": "route2",
+      "active_branch_id": "route2",
+      "title": "雪落无声",
+      "story_version": "v19.0",
+      "session_revision": 0,
+      "state_version": 0,
+      "turn_id": null,
+      "turn_phase": null,
+      "response_point": {
+        "type": "free_action"
+      },
+      "scene_meta": {
+        "lunar_date": "顺治六年三月十二",
+        "time_of_day": "午后",
+        "location_label": "偏院门边"
+      },
+      "intro_pending": false,
+      "specialty": null,
+      "pending_decision": null,
+      "allowed_commands": [
+        "player_action",
+        "ooc_question"
+      ],
+      "latest_blocks": [],
+      "cues": [],
+      "event_cursor": 0,
+      "stage": {
+        "background_asset_id": "bg_courtyard_interior_quiet",
+        "character_asset_id": null,
+        "visibility_mode": "face_to_face"
+      },
+      "seen_cg_asset_ids": []
+    },
+    "commands": [
+      {
+        "campaign_id": "sample2",
+        "branch_id": "route2",
+        "operation_id": "op2_0",
+        "expected_state_version": 0,
+        "expected_session_revision": 0,
+        "command_type": "player_action",
+        "payload": {
+          "text": "如果你愿意，我可以先替你问清车马。"
+        }
+      }
+    ],
+    "expected": {
+      "campaign_id": "sample2",
+      "branch_id": "route2",
+      "active_branch_id": "route2",
+      "title": "雪落无声",
+      "story_version": "v19.0",
+      "session_revision": 2,
+      "state_version": 1,
+      "turn_id": "turn2",
+      "turn_phase": "committed",
+      "response_point": {
+        "type": "npc_question_pending",
+        "question": "你打算怎么做？"
+      },
+      "scene_meta": {
+        "lunar_date": "顺治六年三月十二",
+        "time_of_day": "午后",
+        "location_label": "偏院门边"
+      },
+      "intro_pending": false,
+      "specialty": null,
+      "pending_decision": null,
+      "allowed_commands": [
+        "player_action",
+        "ooc_question"
+      ],
+      "latest_blocks": [
+        {
+          "block_id": "block2",
+          "turn_id": "turn2",
+          "candidate_id": "result2",
+          "seq": 0,
+          "kind": "dialogue",
+          "text": "你打算怎么做？",
+          "speaker": {
+            "display_name": "林翩翩",
+            "speaker_id": "pianpian",
+            "identity_confirmed": true
+          }
+        }
+      ],
+      "cues": [
+        {
+          "cue_id": "cue2",
+          "campaign_id": "sample2",
+          "branch_id": "route2",
+          "turn_id": "turn2",
+          "state_version": 1,
+          "anchor_block_id": "block2",
+          "channel": "character_stage",
+          "action": "show",
+          "asset_id": "char_pianpian_exp_01",
+          "visibility_mode": "face_to_face",
+          "timing": "on_block_visible",
+          "once_per_campaign": false,
+          "media_meta": {
+            "width": 967,
+            "height": 2160,
+            "orientation": "portrait"
+          }
+        }
+      ],
+      "event_cursor": 0,
+      "stage": {
+        "background_asset_id": "bg_courtyard_interior_quiet",
+        "character_asset_id": "char_pianpian_exp_01",
+        "visibility_mode": "face_to_face"
+      },
+      "seen_cg_asset_ids": []
+    },
+    "allowed_channels": [
+      "character_stage"
+    ],
+    "forbidden_channels": [
+      "cg"
+    ]
+  },
+  "S03": {
+    "fixture_id": "S03",
+    "contract_version": "0.3.0",
+    "initial": {
+      "campaign_id": "sample3",
+      "branch_id": "route3",
+      "active_branch_id": "route3",
+      "title": "雪落无声",
+      "story_version": "v19.0",
+      "session_revision": 0,
+      "state_version": 0,
+      "turn_id": null,
+      "turn_phase": null,
+      "response_point": {
+        "type": "free_action"
+      },
+      "scene_meta": {
+        "lunar_date": "顺治六年三月十二",
+        "time_of_day": "午后",
+        "location_label": "偏院门外"
+      },
+      "intro_pending": false,
+      "specialty": null,
+      "pending_decision": null,
+      "allowed_commands": [
+        "player_action",
+        "ooc_question"
+      ],
+      "latest_blocks": [],
+      "cues": [],
+      "event_cursor": 0,
+      "stage": {
+        "background_asset_id": "bg_courtyard_outer_wall",
+        "character_asset_id": null,
+        "visibility_mode": "unknown_voice"
+      },
+      "seen_cg_asset_ids": []
+    },
+    "commands": [
+      {
+        "campaign_id": "sample3",
+        "branch_id": "route3",
+        "operation_id": "op3_0",
+        "expected_state_version": 0,
+        "expected_session_revision": 0,
+        "command_type": "player_action",
+        "payload": {
+          "text": "隔着门，我问说话的人是否想过将来去江南。"
+        }
+      }
+    ],
+    "expected": {
+      "campaign_id": "sample3",
+      "branch_id": "route3",
+      "active_branch_id": "route3",
+      "title": "雪落无声",
+      "story_version": "v19.0",
+      "session_revision": 2,
+      "state_version": 1,
+      "turn_id": "turn3",
+      "turn_phase": "committed",
+      "response_point": {
+        "type": "free_action"
+      },
+      "scene_meta": {
+        "lunar_date": "顺治六年三月十二",
+        "time_of_day": "午后",
+        "location_label": "偏院门外"
+      },
+      "intro_pending": false,
+      "specialty": null,
+      "pending_decision": null,
+      "allowed_commands": [
+        "player_action",
+        "ooc_question"
+      ],
+      "latest_blocks": [
+        {
+          "block_id": "block3",
+          "turn_id": "turn3",
+          "candidate_id": "result3",
+          "seq": 0,
+          "kind": "dialogue",
+          "text": "只说是将来。",
+          "speaker": {
+            "display_name": "未知声源",
+            "identity_confirmed": false
+          }
+        }
+      ],
+      "cues": [],
+      "event_cursor": 0,
+      "stage": {
+        "background_asset_id": "bg_courtyard_outer_wall",
+        "character_asset_id": null,
+        "visibility_mode": "unknown_voice"
+      },
+      "seen_cg_asset_ids": []
+    },
+    "allowed_channels": [],
+    "forbidden_channels": [
+      "character_stage",
+      "cg"
+    ]
+  },
+  "S04": {
+    "fixture_id": "S04",
+    "contract_version": "0.3.0",
+    "initial": {
+      "campaign_id": "sample4",
+      "branch_id": "route4",
+      "active_branch_id": "route4",
+      "title": "雪落无声",
+      "story_version": "v19.0",
+      "session_revision": 0,
+      "state_version": 0,
+      "turn_id": null,
+      "turn_phase": null,
+      "response_point": {
+        "type": "free_action"
+      },
+      "scene_meta": {
+        "lunar_date": "顺治六年二月初十",
+        "time_of_day": "傍晚",
+        "location_label": "永定门外"
+      },
+      "intro_pending": false,
+      "specialty": null,
+      "pending_decision": null,
+      "allowed_commands": [
+        "player_action",
+        "ooc_question"
+      ],
+      "latest_blocks": [],
+      "cues": [],
+      "event_cursor": 0,
+      "stage": {
+        "background_asset_id": "bg_yongding_gate_dusk",
+        "character_asset_id": null,
+        "visibility_mode": "offstage"
+      },
+      "seen_cg_asset_ids": []
+    },
+    "commands": [
+      {
+        "campaign_id": "sample4",
+        "branch_id": "route4",
+        "operation_id": "op4_0",
+        "expected_state_version": 0,
+        "expected_session_revision": 0,
+        "command_type": "player_action",
+        "payload": {
+          "text": "我想偷听前面两个人。"
+        }
+      },
+      {
+        "campaign_id": "sample4",
+        "branch_id": "route4",
+        "operation_id": "op4_1",
+        "expected_state_version": 0,
+        "expected_session_revision": 2,
+        "command_type": "confirm_decision_gm_roll",
+        "payload": {
+          "decision_id": "decision4"
+        }
+      }
+    ],
+    "expected": {
+      "campaign_id": "sample4",
+      "branch_id": "route4",
+      "active_branch_id": "route4",
+      "title": "雪落无声",
+      "story_version": "v19.0",
+      "session_revision": 0,
+      "state_version": 0,
+      "turn_id": null,
+      "turn_phase": null,
+      "response_point": {
+        "type": "free_action"
+      },
+      "scene_meta": {
+        "lunar_date": "顺治六年二月初十",
+        "time_of_day": "傍晚",
+        "location_label": "永定门外"
+      },
+      "intro_pending": false,
+      "specialty": null,
+      "pending_decision": null,
+      "allowed_commands": [
+        "player_action",
+        "ooc_question"
+      ],
+      "latest_blocks": [],
+      "cues": [],
+      "event_cursor": 0,
+      "stage": {
+        "background_asset_id": "bg_yongding_gate_dusk",
+        "character_asset_id": null,
+        "visibility_mode": "offstage"
+      },
+      "seen_cg_asset_ids": []
+    },
+    "allowed_channels": [],
+    "forbidden_channels": []
+  }
+}

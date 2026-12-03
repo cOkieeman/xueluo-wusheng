@@ -1,0 +1,506 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { HttpRequest } from "@xueluo/contracts/ports";
+import type { NarrativeProposal, WorldState } from "@xueluo/contracts/internal";
+import { createGameRuntime } from "@xueluo/engine";
+import { internalFixtures } from "../../packages/contracts/src/fixtures/internal.js";
+import { createFixtureRuntime } from "../../packages/engine/src/runtime/testing.js";
+import { deferred, memorySecrets, storySource, submit, waitState, waitTurn } from "../support/game.js";
+import { createSqliteSandbox } from "../support/sqlite-sandbox.js";
+
+let db: Awaited<ReturnType<typeof createSqliteSandbox>>;
+const input = "我强装镇定，支撑自己没有发热的迹象，往官差那里走";
+const question = "你叫什么名字，从哪儿来的？";
+const rejectedMarker = "未采用的试写片段";
+const guard: NarrativeProposal = {
+  blocks: [{kind:"narration",text:"你看见官差抬起头，手还搁在查验簿上。"},
+    {kind:"dialogue",speaker:"guard",text:question}],
+  events:[{type:"story_time_advanced",minutes:3}],
+  response_point:{type:"npc_question_pending",question},sources:[],
+};
+const guardContact: NarrativeProposal = {
+  ...guard,events:[...guard.events,{type:"scene_contact",mode:"face_to_face"}],
+};
+const unauthorizedEncounter: NarrativeProposal = {
+  ...guard,blocks:[{kind:"dialogue",speaker:"pianpian",text:"你也到城门口了。" + rejectedMarker}],
+  events:[{type:"scene_contact",mode:"face_to_face"}],response_point:{type:"free_action"},
+};
+const answeringForPlayer: NarrativeProposal = {
+  ...guard,blocks:[...guard.blocks,{kind:"narration",text:"你随即告诉他你叫方知宥，又报了来处。" + rejectedMarker}],
+};
+const write = ({ blocks }: { blocks: unknown }) => ({ blocks });
+function table<T extends { blocks: unknown }>({ blocks: _blocks, ...metadata }: T) { return metadata; }
+const rephrasedQuestion = { ...table(guard), response_point: { type: "npc_question_pending", question: "官差询问你是从哪里来的。" } };
+
+beforeEach(async () => {
+  db = await createSqliteSandbox();
+  vi.spyOn(console,"warn").mockImplementation(() => {});
+});
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await db.dispose();
+});
+
+async function open(replies: unknown[], seed?: WorldState) {
+  const sqlite = db.open();
+  const prompts: Array<{system:string;user:string}> = [];
+  const request = async (req: HttpRequest) => {
+    const { messages } = JSON.parse(req.body!) as {messages:Array<{role:string;content:string}>};
+    const prompt = { system:messages.find(m => m.role === "system")!.content,
+      user:messages.find(m => m.role === "user")!.content };
+    prompts.push(prompt);
+    const scripted = replies.shift();
+    const reply = await (typeof scripted === "function" ? scripted(prompt) : scripted);
+    if (!reply) throw new Error("Unexpected additional model call");
+    return {status:200,headers:{},text:JSON.stringify({choices:[
+      {finish_reason:"stop",message:{content:typeof reply === "string" ? reply : JSON.stringify(reply)}},
+    ]})};
+  };
+  const options = {sqlite,http:{request},secrets:memorySecrets(),storySource};
+  const game = seed ? await createFixtureRuntime(options, seed) : await createGameRuntime(options);
+  await game.saveModelConfig({provider:"openai_compatible",base_url:"https://example.test",model:"repair-test",api_key:"test-only-model-credential"});
+  const initial = await game.createCampaign({});
+  const before = seed ? initial : (await submit(game,initial,{command_type:"confirm_intro",payload:{}})).snapshot;
+  const cid = before.campaign_id;
+  const terminal = (turn: string) => waitTurn(game,cid,turn,t => t.phase === "committed" || t.phase === "failed");
+  const counts = async () => (await sqlite.query<{ turns: number; attempts: number; candidates:number; decisions:number }>(
+    "SELECT (SELECT COUNT(*) FROM xl_turns WHERE campaign_id=?) turns," +
+    "(SELECT COUNT(*) FROM xl_attempts WHERE campaign_id=?) attempts," +
+    "(SELECT COUNT(*) FROM xl_candidates WHERE campaign_id=?) candidates," +
+    "(SELECT COUNT(*) FROM xl_decisions WHERE campaign_id=?) decisions", [cid,cid,cid,cid]))[0]!;
+  const attempts = (tid: string) => sqlite.query<{id:string;status:string;reason:string|null}>(
+    "SELECT id,json_extract(payload,'$.status') status,json_extract(payload,'$.internal_reason') reason FROM xl_attempts " +
+    "WHERE campaign_id=? AND json_extract(payload,'$.turn_id')=? ORDER BY rowid",[cid,tid]);
+  const start = async (text = input) => (await submit(game,before,{command_type:"player_action",payload:{text}})).turn_id!;
+  return {game,sqlite,cid,before,prompts,counts,attempts,start,terminal};
+}
+
+it("retries a structurally invalid guard contact but accepts the extractor's rephrased question", async () => {
+  const waiting = "守卫抬眼看着你等回话";
+  const finalDraft: NarrativeProposal = {
+    ...guard, blocks: [...guard.blocks, { kind: "narration", text: waiting }],
+  };
+  const run = await open([write(finalDraft), table(guardContact), rephrasedQuestion]);
+  const original = await run.counts();
+  const turnId = await run.start("走上前去");
+  const turn = await run.terminal(turnId);
+  expect(turn).toMatchObject({phase:"committed",error:null});
+  expect(run.prompts).toHaveLength(3);
+  expect(new Set(run.prompts.slice(1).map(p => p.user)).size).toBe(1);
+  const [, originalPrompt, contactRepair] = run.prompts.map(p => p.system);
+  expect(contactRepair!.replace(originalPrompt!,"")).toMatch(/scene_contact|接触|会面|相见|可见性/u);
+  expect(contactRepair).not.toContain(rejectedMarker);
+  const after = await run.game.getPlayerState(run.cid);
+  expect(after.turn_id).toBe(turnId);
+  expect(after.response_point).toEqual(rephrasedQuestion.response_point);
+  expect(after.stage.visibility_mode).toBe("offstage");
+  expect(after.scene_meta.location_label).toBe(run.before.scene_meta.location_label);
+  expect(after.latest_blocks.at(-2)).toMatchObject({kind:"dialogue",text:question,speaker:{speaker_id:"guard"}});
+  expect(after.latest_blocks.at(-1)).toMatchObject({kind:"narration",text:waiting});
+  expect(await run.counts()).toEqual({...original,turns:original.turns+1,attempts:original.attempts+1,candidates:original.candidates+1});
+  const [attempt] = await run.attempts(turnId);
+  expect(attempt?.status).toBe("succeeded");
+  const reasons = attempt!.reason!.split("\n");
+  expect(reasons).toHaveLength(1);
+  expect(reasons[0]).toMatch(/scene_contact|contact|opportunity to meet/i);
+  for (const reason of reasons) expect(JSON.stringify({after,turn})).not.toContain(reason);
+  expect(JSON.stringify({after,turn})).not.toContain(rejectedMarker);
+  const ledger = await run.sqlite.query<{kind:string;minutes:number|null}>(
+    "SELECT json_extract(payload,'$.event.type') kind,json_extract(payload,'$.event.minutes') minutes FROM xl_events " +
+    "WHERE campaign_id=? AND json_extract(payload,'$.turn_id')=?",[run.cid,turnId]);
+  expect(ledger.filter(e => e.kind === "story_time_advanced")).toEqual([{kind:"story_time_advanced",minutes:3}]);
+  expect(ledger.some(e => e.kind === "scene_contact")).toBe(false);
+});
+
+it("commits the guard's quoted question in final narration", async () => {
+  const text = `官差来到你面前，问道：「${question}」`;
+  const draft = { ...guard, blocks: [{ kind: "narration", text }], events: [] };
+  const run = await open([write(draft), table(draft)]);
+  const turnId = await run.start("等守卫过来");
+  expect(await run.terminal(turnId)).toMatchObject({ phase: "committed", error: null });
+  expect(run.prompts).toHaveLength(2);
+  const state = await run.game.getPlayerState(run.cid);
+  expect(state.response_point).toEqual({ type: "npc_question_pending", question });
+  expect(state.latest_blocks.at(-1)).toMatchObject({ kind: "narration", text });
+  expect(state.stage.visibility_mode).toBe("offstage");
+});
+
+const questionReference = { type: "npc_question_pending", question_from: "last_dialogue" };
+
+it("keeps the guard's hand-check instruction after a pending turn, using the extractor's free action", async () => {
+  const text = "伸手，摊开手心我看。";
+  const run = await open([write(guard), table(guard), { blocks: [{kind:"dialogue",speaker:"guard",text}] },
+    { events: [], response_point: { type: "free_action" } }]);
+  expect(await run.terminal(await run.start("我往官差那里走。"))).toMatchObject({ phase: "committed" });
+  const pending = await run.game.getPlayerState(run.cid);
+  expect(pending.response_point.type).toBe("npc_question_pending");
+  const next = await submit(run.game, pending, { command_type: "player_action", payload: { text: "我报上姓名。" } });
+  expect(await run.terminal(next.turn_id!)).toMatchObject({ phase: "committed", error: null });
+  expect(run.prompts).toHaveLength(4);
+  const after = await run.game.getPlayerState(run.cid);
+  expect(after.response_point).toEqual({ type: "free_action" });
+  expect(after.latest_blocks.at(-1)?.text).toBe(text);
+});
+
+it("keeps a semantic pending point in S03 after another line, without inventing a face or identity", async () => {
+  const heard = "……门外是谁？";
+  const followUp = "夜里风紧，砖缝里都透进冷气。";
+  const blocks = [{kind:"dialogue",speaker:"unknown",text:heard}, {kind:"dialogue",speaker:"unknown",text:followUp}];
+  const run = await open([{blocks}, { events: [], response_point: { type: "npc_question_pending", question: heard } }],
+    internalFixtures.S03.initial_state);
+  const turnId = await run.start("我在外头听听动静。");
+  expect(await run.terminal(turnId)).toMatchObject({ phase: "committed", error: null });
+  expect(run.prompts).toHaveLength(2);
+  const after = await run.game.getPlayerState(run.cid);
+  expect(after.response_point).toEqual({ type: "npc_question_pending", question: heard });
+  expect(after.stage).toMatchObject({ visibility_mode: "unknown_voice", character_asset_id: null });
+  expect(after.latest_blocks.slice(-2)).toEqual([heard, followUp].map(text => expect.objectContaining({
+    text, speaker: { display_name: "未知声源", identity_confirmed: false },
+  })));
+});
+
+it.each(["player_agency", "unauthorized_transition"] as const)(
+  "rewrites the draft when the extractor signals %s without leaking the abandoned blocks", async writer_issue => {
+  const blocks = [{ kind: "narration", text: rejectedMarker + (writer_issue === "player_agency"
+    ? "知宥替自己担保，愿为此画押。" : "官差话音未落，你已站在城外。") }];
+  const run = await open([{ blocks }, { writer_issue }, write(guard), table(guard)]);
+  const turnId = await run.start("我到查验桌前，等他查问。");
+  const turn = await run.terminal(turnId);
+  expect(turn).toMatchObject({ phase: "committed", error: null });
+  expect(run.prompts).toHaveLength(4);
+  expect(run.prompts[2]!.system).toMatch(/^【正文生成】/u);
+  expect(run.prompts[2]!.system).toMatch(/替知宥作答|未经授权换了地点/u);
+  const state = await run.game.getPlayerState(run.cid);
+  expect(JSON.stringify({ state, turn })).not.toMatch(/未采用的试写片段|writer_issue|unauthorized_transition|player_agency/u);
+});
+
+it("rejects a scene event outside the structural contact opportunity despite a valid pending point", async () => {
+  const blocks = [{kind:"dialogue",speaker:"guard",text:"伸手，摊开手心我看。"}];
+  const metadata = { events: [{type:"scene_contact",mode:"face_to_face"}],
+    response_point: { type: "npc_question_pending", question: blocks[0]!.text } };
+  const run = await open([{blocks}, metadata, metadata, metadata]);
+  const turnId = await run.start("我走到查验桌边。");
+  expect(await run.terminal(turnId)).toMatchObject({ phase: "failed", error: { code: "INVALID_PROPOSAL" } });
+  const [attempt] = await run.attempts(turnId);
+  expect(attempt?.reason).toMatch(/scene_contact|No established opportunity to meet/u);
+  expect((await run.game.getPlayerState(run.cid)).state_version).toBe(run.before.state_version);
+});
+
+it.each([
+  [{ type: "pianpian_left_estate", evidence: "她已经离开府门。" }, "together"],
+  [{ type: "sachet_transfer", from: "pianpian", to: "player", intent: "hold" }, "via"],
+] as const)("requires explicit structure for a live event %j", async (event, field) => {
+  const run = await open([write(guard), { ...table(guard), events: [event] }, table(guard)]);
+  const turnId = await run.start();
+  expect(await run.terminal(turnId)).toMatchObject({ phase: "committed", error: null });
+  expect(run.prompts).toHaveLength(3);
+  expect(run.prompts[2]!.user).toEqual(run.prompts[1]!.user);
+  const [attempt] = await run.attempts(turnId);
+  expect(attempt?.reason).toBe(`proposal ${event.type} is missing ${field}`);
+});
+
+it.each([
+  { block: { kind: "dialogue", speaker: "guard", text: "伸手，摊开手心我看。" },
+    response_point: { type: "npc_question_pending", question: "你从扬州哪处来？" } },
+  { block: { kind: "dialogue", text: "明日或可去东街。" }, response_point: questionReference },
+])("rejects a fabricated or unanchored stop during fast forward (%j)", async ({ block, response_point }) => {
+  const blocks = [block];
+  const metadata = { events: [], response_point };
+  const run = await open([{blocks}, metadata, metadata, metadata]);
+  const result = await submit(run.game, run.before, { command_type: "fast_forward", payload: { minutes: 5 } });
+  expect(await run.terminal(result.turn_id!)).toMatchObject({ phase: "failed", error: { code: "INVALID_PROPOSAL" } });
+  expect((await run.game.getPlayerState(run.cid)).state_version).toBe(run.before.state_version);
+});
+
+it.each(["explicit quote", "reference with duplicate event"] as const)("commits the observed guard utterance on first extraction (%s)", async mode => {
+  const text = "「姓名，哪儿来的，进京做什么。还有——身上烧不烧？这几日有没有发过热、出过疹子？照实说，别叫我为难。」";
+  const blocks = [{ kind: "dialogue", speaker: "guard", text }];
+  const response_point = mode === "explicit quote"
+    ? { type: "npc_question_pending", question: text }
+    : questionReference;
+  const run = await open([{ blocks }, { response_point, events: mode === "explicit quote" ? [] : [response_point] }]);
+  const turnId = await run.start("我往官差那里走。");
+  expect(await run.terminal(turnId)).toMatchObject({ phase: "committed", error: null });
+  expect(run.prompts).toHaveLength(2);
+  const state = await run.game.getPlayerState(run.cid);
+  expect(state.latest_blocks.at(-1)?.text).toBe(text);
+  expect(state.response_point).toEqual({ type: "npc_question_pending", question: text });
+  const recorded = await run.sqlite.query<{ type: string }>(
+    "SELECT json_extract(payload, '$.event.type') type FROM xl_events WHERE campaign_id=? AND json_extract(payload, '$.turn_id')=?", [run.cid, turnId]);
+  expect(recorded).toEqual([{ type: "response_point_set" }]);
+});
+
+it("keeps an ordinary beat moving when the table falsely refers to a question absent from the entire draft", async () => {
+  const text = "守卫收起册子，往城墙根走了。檐下的风吹得灯花轻颤。";
+  const run = await open([{ blocks: [{ kind: "narration", text }] }, { events: [], response_point: questionReference }]);
+  const turnId = await run.start("我站到一旁，让后头的人过去。");
+  expect(await run.terminal(turnId)).toMatchObject({ phase: "committed", error: null });
+  expect(run.prompts).toHaveLength(2);
+  const state = await run.game.getPlayerState(run.cid);
+  expect(state.response_point).toEqual({ type: "free_action" });
+  expect(state.latest_blocks.at(-1)?.text).toBe(text);
+});
+
+it.each([
+  ["last_dialogue", "别急，一个个来。姓名，年岁。"],
+  ["guard", "报名字，哪里来的，进京做什么。"],
+])("copies unpunctuated dialogue for a %s reference without a retry", async (question_from, text) => {
+  const blocks = [{ kind: "dialogue", speaker: "guard", text }];
+  const run = await open([{ blocks }, {
+    events: [{ type: "story_time_advanced", minutes: 3 }], response_point: { ...questionReference, question_from },
+  }]);
+  const turnId = await run.start("我往官差那里走。");
+  expect(await run.terminal(turnId)).toMatchObject({ phase: "committed", error: null });
+  expect(run.prompts).toHaveLength(2);
+  const state = await run.game.getPlayerState(run.cid);
+  expect(state.response_point).toEqual({ type: "npc_question_pending", question: text });
+  expect(state.latest_blocks.at(-1)).toMatchObject({ kind: "dialogue", text });
+  const ledger = await run.sqlite.query<{ type: string }>(
+    "SELECT json_extract(payload, '$.event.type') AS type FROM xl_events WHERE json_extract(payload, '$.turn_id') = ? ORDER BY rowid", [turnId]);
+  expect(ledger).toEqual([{ type: "story_time_advanced" }, { type: "response_point_set" }]);
+});
+
+it("rejects fields smuggled into an unresolved question reference even on an ordinary turn", async () => {
+  const blocks = [{ kind: "dialogue", speaker: "guard", text: "报名字，哪里来的，进京做什么。" }];
+  const metadata = { events: [], response_point: { ...questionReference, internal_reason: rejectedMarker } };
+  const run = await open([{ blocks }, metadata, metadata, metadata]);
+  const turnId = await run.start("走上前去");
+  expect(await run.terminal(turnId)).toMatchObject({ phase: "failed", error: { code: "INVALID_PROPOSAL" } });
+  expect((await run.game.getPlayerState(run.cid)).state_version).toBe(run.before.state_version);
+});
+
+it("retains natural compound guard questions with no intervening action", async () => {
+  const response = "你这副样子，身子还撑得住？";
+  const blocks = [{ kind: "dialogue", speaker: "guard", text: "姓甚名谁？" + response }];
+  const run = await open([{ blocks }, { events: [], response_point: questionReference }]);
+  const turnId = await run.start("走上前去");
+  expect(await run.terminal(turnId)).toMatchObject({ phase: "committed", error: null });
+  expect((await run.game.getPlayerState(run.cid)).response_point).toEqual({ type: "npc_question_pending", question: blocks[0]!.text });
+  expect(JSON.parse(run.prompts[1]!.user).blocks).toEqual(blocks);
+});
+
+it("uses a numbered observation ward event and keeps a natural weather tail without another request", async () => {
+  const line = "京里可有落脚的地方？";
+  const tail = "门帘底下刮进几星碎雪，灯焰微微一偏。";
+  const blocks = [
+    { kind: "narration", text: "到了痘神庙东偏院，值守的看院人把你领到通铺边。" },
+    { kind: "dialogue", text: line },
+    { kind: "narration", text: tail },
+  ];
+  const run = await open([{ blocks }, ({ user }: { user: string }) => {
+    const context = JSON.parse(user) as { event_choices: { choice: number; meaning: string }[] };
+    const option = context.event_choices.find(choice => /转送.*东偏院/u.test(choice.meaning));
+    expect(option).toBeDefined();
+    return { events: [{ choice: option!.choice }], response_point: questionReference };
+  }]);
+  const turnId = await run.start("我愿上板车，跟车夫去观察院。");
+  expect(await run.terminal(turnId)).toMatchObject({ phase: "committed", error: null });
+  expect(run.prompts).toHaveLength(2);
+  const state = await run.game.getPlayerState(run.cid);
+  expect(state.scene_meta.location_label).toBe("痘神庙东偏院");
+  expect(state.response_point).toEqual({ type: "npc_question_pending", question: line });
+  expect(state.latest_blocks.at(-1)?.text).toBe(tail);
+});
+
+it("keeps a blank explicit question invalid without inferring a replacement", async () => {
+  const blocks = [{ kind: "dialogue", speaker: "guard", text: "姓甚名谁？" }];
+  const meta = { events: [], response_point: { type: "npc_question_pending", question: " \t " } };
+  const run = await open([{ blocks }, meta, meta, meta]);
+  const turnId = await run.start("走上前去");
+  expect(await run.terminal(turnId)).toMatchObject({ phase: "failed", error: { code: "INVALID_PROPOSAL" } });
+  expect((await run.game.getPlayerState(run.cid)).state_version).toBe(run.before.state_version);
+});
+
+it("copies an explicit final dialogue reference to the canonical question before validating and committing", async () => {
+  const run = await open([write(guard), { ...table(guard), response_point: questionReference }]);
+  const turnId = await run.start("走上前去");
+  const turn = await run.terminal(turnId);
+  expect(turn).toMatchObject({ phase: "committed", error: null });
+  expect(run.prompts).toHaveLength(2);
+  expect(run.prompts[1]?.system).toContain('"question_from":"last_dialogue"');
+  const state = await run.game.getPlayerState(run.cid);
+  expect(state.response_point).toEqual({ type: "npc_question_pending", question });
+  expect(JSON.stringify({ state, turn })).not.toMatch(/question_from|last_dialogue/u);
+});
+
+it("preserves a harmless formatted reply, extracting the guard's question without recording an unperformed examination", async () => {
+  const spoken = "你叫什么名字？把手伸出来。";
+  const idle = "他按着册子等你回话。";
+  const raw = JSON.stringify({
+    blocks: [{ kind: "narration", text: "官差翻开册子。\n风从门洞里灌过来。", speaker: null },
+      { kind: "dialogue", speaker: "guard", text: spoken }, { kind: "narration", text: idle }],
+  }).replace("\\n", "\n");
+  const run = await open(["以下是本轮提案：\n```json\n" + raw + "\n```",
+    { decision: null, events: [], response_point: questionReference, presentation: { summary: "无配图的守卫查验" } }]);
+  const turnId = await run.start("走上前去");
+  expect(await run.terminal(turnId)).toMatchObject({ phase: "committed", error: null });
+  expect(run.prompts).toHaveLength(2);
+  const state = await run.game.getPlayerState(run.cid);
+  expect(state.response_point).toEqual({ type: "npc_question_pending", question: spoken });
+  expect(state.latest_blocks.slice(-2).map(block => block.text)).toEqual([spoken, idle]);
+  expect(await run.sqlite.query("SELECT json_extract(payload, '$.event.type') AS type FROM xl_events WHERE json_extract(payload, '$.turn_id') = ?", [turnId]))
+    .toEqual([{ type: "response_point_set" }]);
+});
+
+it("commits ward intake after a cart journey and attributed dialogue", async () => {
+  const line = "姓名，打哪儿来的？京城里头有没有落脚的地方？";
+  const draft = {
+    blocks: [
+      { kind: "narration", text: "板车载着你进了城。街面蒙着一层灰雪，几间小店才卸下门板。风从窄巷里灌过来。" },
+      { kind: "narration", text: "到了痘神庙东偏院，门槛上还积着薄雪，木轮这才停稳。屋檐低低的。柴垛上压着几块碎砖。窗纸透出一点灯光。" },
+      { kind: "narration", text: "一个系旧围裙的看院人走到你跟前。" },
+      { kind: "dialogue", text: line },
+    ],
+    events: [{ type: "story_time_advanced", minutes: 20 },
+      { type: "scene_moved", location: "observation_ward", method: "observation_transfer" }],
+    response_point: questionReference,
+  };
+  const run = await open([write(draft), table(draft)]);
+  const turnId = await run.start("我愿上板车，跟车夫去观察院。");
+  expect(await run.terminal(turnId)).toMatchObject({ phase: "committed", error: null });
+  const { scene_meta, response_point, latest_blocks } = await run.game.getPlayerState(run.cid);
+  expect(scene_meta.location_label).toBe("痘神庙东偏院");
+  expect(response_point).toEqual({ type: "npc_question_pending", question: line });
+  expect(latest_blocks.at(-1)).toMatchObject({ kind: "dialogue", text: line });
+  expect(latest_blocks.at(-1)).not.toHaveProperty("speaker");
+  expect(run.prompts).toHaveLength(2);
+  const rows = await run.sqlite.query<{ location: string }>(
+    "SELECT json_extract(payload, '$.event.location') AS location FROM xl_events " +
+    "WHERE json_extract(payload, '$.turn_id') = ? AND json_extract(payload, '$.event.type') = 'scene_moved'", [turnId]);
+  expect(rows).toEqual([{ location: "observation_ward" }]);
+});
+
+it("commits a transit draft without inferring a ward move from mention of its destination", async () => {
+  const blocks = [{ kind: "narration", text: "板车吱呀着离开了查验桌，往痘神庙去。还在路上，冷风钻进车帘。" }];
+  const response_point = { type: "free_action" };
+  const run = await open([{ blocks }, { events: [], response_point }]);
+  const turnId = await run.start("我愿上板车，跟车夫去观察院。");
+  expect(await run.terminal(turnId)).toMatchObject({ phase: "committed", error: null });
+  expect(run.prompts).toHaveLength(2);
+  const state = await run.game.getPlayerState(run.cid);
+  expect(state.scene_meta.location_label).toBe(run.before.scene_meta.location_label);
+  expect(state.latest_blocks.at(-1)?.text).toBe(blocks[0]!.text);
+});
+
+it.each([
+  { ...guard, response_point: { ...questionReference, question: "伪造的问题？" } },
+  { ...guard, blocks: [{ kind: "dialogue", speaker: "player", text: question }], response_point: questionReference },
+])("rejects an ambiguous question reference or a forbidden player speaker", async draft => {
+  const bodyFirst = draft.blocks[0]?.speaker === "player";
+  const run = await open(bodyFirst ? [write(draft), write(draft), write(draft)] :
+    [write(draft), table(draft), table(draft), table(draft), write(draft), write(draft)]);
+  const turnId = await run.start("走上前去");
+  expect(await run.terminal(turnId)).toMatchObject({ phase: "failed", error: { code: "INVALID_PROPOSAL" } });
+  expect((await run.game.getPlayerState(run.cid)).state_version).toBe(run.before.state_version);
+});
+
+it.each([
+  ["the unearned Pianpian encounter",unauthorizedEncounter],
+  ["the host answering the guard for the player",answeringForPlayer],
+] as const)("rejects %s after two repairs and commits none of the attempted narration or state",async (_label,draft) => {
+  const run = await open(draft === answeringForPlayer
+    ? [write(draft), { writer_issue: "player_agency" }, write(draft), { writer_issue: "player_agency" }, write(draft), { writer_issue: "player_agency" }]
+    : [write(draft), table(draft), table(draft), table(draft)]);
+  const original = await run.counts();
+  const history = await run.game.getHistory(run.cid,run.before.branch_id);
+  const turnId = await run.start();
+  const turn = await run.terminal(turnId);
+  expect(run.prompts).toHaveLength(draft === answeringForPlayer ? 6 : 4);
+  expect(turn).toMatchObject({phase:"failed",error:{code:"INVALID_PROPOSAL"},candidates:[]});
+  const after = await run.game.getPlayerState(run.cid);
+  expect(after).toMatchObject({state_version:run.before.state_version,scene_meta:run.before.scene_meta,
+    stage:run.before.stage,response_point:run.before.response_point,latest_blocks:run.before.latest_blocks});
+  expect(await run.game.getHistory(run.cid,run.before.branch_id)).toEqual(history);
+  expect(await run.counts()).toEqual({...original,turns:original.turns+1,attempts:original.attempts+1});
+  const [attempt] = await run.attempts(turnId);
+  expect(attempt?.status).toBe("failed");
+  expect(attempt?.reason?.split("\n")).toHaveLength(3);
+  const publicOutput = JSON.stringify({after,turn});
+  for (const token of ["internal_reason",rejectedMarker,...attempt!.reason!.split("\n")]) expect(publicOutput).not.toContain(token);
+});
+
+it("repairs an absent speaker rejected during block projection before her dialogue can enter the public history",async () => {
+  const offstageSpeech: NarrativeProposal = {...unauthorizedEncounter,events:[]};
+  const run = await open([write(offstageSpeech), table(offstageSpeech), write(guard), table(guard)]);
+  const turnId = await run.start();
+  const turn = await run.terminal(turnId);
+  expect(turn).toMatchObject({phase:"committed",error:null});
+  expect(run.prompts).toHaveLength(4);
+  const attempts = await run.attempts(turnId);
+  expect(attempts).toHaveLength(1);
+  expect(attempts[0]).toMatchObject({status:"succeeded",reason:expect.stringContaining("Absent character speech")});
+  const latest = await run.game.getPlayerState(run.cid);
+  expect(latest.response_point).toEqual({type:"npc_question_pending",question});
+  expect(latest.latest_blocks.filter(b => b.kind === "dialogue")).toEqual([
+    expect.objectContaining({text:question,speaker:expect.objectContaining({speaker_id:"guard"})}),
+  ]);
+  expect(JSON.stringify(await run.game.getHistory(run.cid,latest.branch_id))).not.toContain(rejectedMarker);
+});
+
+it.each(["body", "response_point"] as const)("routes a private %s leak to its own stage when the question is paraphrased", async scope => {
+  const privateText = "主持私记的字样";
+  const bodyLeak = { ...guard, blocks: [...guard.blocks, { kind: "narration", text: privateText }] };
+  const metadataLeak = { ...table(guard), response_point: { type: "npc_question_pending", question: privateText } };
+  const run = await open(scope === "body"
+    ? [write(bodyLeak), rephrasedQuestion, write(guard), rephrasedQuestion]
+    : [write(guard), metadataLeak, rephrasedQuestion]);
+  const turnId = await run.start();
+  const turn = await run.terminal(turnId);
+  expect(turn).toMatchObject({ phase: "committed", error: null });
+  expect(run.prompts).toHaveLength(scope === "body" ? 4 : 3);
+  expect(run.prompts[2]!.system).toMatch(scope === "body" ? /^【正文生成】/u : /^【协议提取】/u);
+  const state = await run.game.getPlayerState(run.cid);
+  expect(state.response_point).toEqual(rephrasedQuestion.response_point);
+  expect(JSON.stringify({ state, turn })).not.toContain(privateText);
+});
+
+it("keeps the locked ordinary die, its source and its turn during a semantic repair",async () => {
+  const check: NarrativeProposal = {
+    blocks:[{kind:"narration",text:"守卫压低嗓门，后半句隔着人群有些难辨。"}],events:[],sources:[],
+    response_point:{type:"free_action"},decision:{kind:"ordinary",specialty_key:"cunning",difficulty_dc:13,
+      action_summary:"辨认守卫说的后半句话",success_stakes:"听清他在叫谁。",failure_stakes:"后半句话被人声盖住。"},
+  };
+  const run = await open([write(check), table(check), write(guard), { ...rephrasedQuestion, decision: check.decision }, rephrasedQuestion]);
+  const accepted = await submit(run.game,run.before,{command_type:"player_action",payload:{text:"我靠近听听守卫在叫谁。"}});
+  const turnId = accepted.turn_id!;
+  const setup = await waitState(run.game,run.cid,s => s.turn_phase === "needs_character_setup");
+  const chosen = await submit(run.game,setup,{command_type:"select_specialty",payload:{specialty_key:"cunning"}});
+  const id = chosen.snapshot.pending_decision!.decision_id;
+  const locked = await submit(run.game,chosen.snapshot,{command_type:"submit_player_roll",payload:{decision_id:id,raw_roll:12}});
+  expect(locked.turn_id).toBe(turnId);
+  const originalRoll = {decision_id:id,raw_roll:12,total:14,roll_source:"player_self_report",succeeded:true};
+  const turn = await run.terminal(turnId);
+  expect(turn).toMatchObject({phase:"committed",decision:{...originalRoll,status:"resolved"}});
+  expect(run.prompts.length).toBe(5);
+  for (const p of run.prompts.slice(3)) expect(JSON.parse(p.user).decision).toMatchObject(originalRoll);
+  expect(await run.counts()).toMatchObject({decisions:1});
+  const attempts = await run.attempts(turnId);
+  expect(attempts).toHaveLength(2); // The initial check proposal and the independent, locked result.
+  expect(attempts.map(a => a.status)).toEqual(["succeeded","succeeded"]);
+  expect(attempts[0]!.reason).toBeNull();
+  expect(attempts[1]!.reason).toContain("attempts to reopen locked roll");
+  expect(turn.candidates.filter(c => c.adopted)).toHaveLength(1);
+});
+
+it("stops during a repair request and ignores its late response without launching another retry",async () => {
+  const second = deferred<unknown>();
+  const run = await open([write(guard), table(guardContact), second.promise, table(guard)]);
+  const original = await run.counts();
+  const turnId = await run.start();
+  try {
+    await vi.waitFor(() => expect(run.prompts.length).toBe(3));
+    const generating = await run.game.getPlayerState(run.cid);
+    const stopped = await submit(run.game,generating,{command_type:"stop_generation",payload:{turn_id:turnId}});
+    expect(stopped.snapshot.turn_phase).toBe("stopped");
+  } finally {
+    // The injected transport intentionally ignores AbortSignal and can still deliver this answer.
+    second.resolve(rephrasedQuestion);
+  }
+  await new Promise<void>(resolve => setImmediate(resolve));
+  expect(run.prompts.length).toBe(3);
+  const turn = await run.game.getTurn(run.cid,turnId);
+  expect(turn).toMatchObject({phase:"stopped",candidates:[]});
+  expect(await run.counts()).toEqual({...original,turns:original.turns+1,attempts:original.attempts+1});
+  const [attempt] = await run.attempts(turnId);
+  expect(attempt?.status).toBe("cancelled");
+  expect(attempt?.reason?.split("\n")).toHaveLength(1);
+});

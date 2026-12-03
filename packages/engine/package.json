@@ -1,0 +1,8 @@
+{
+  "name": "@xueluo/engine",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": { "@xueluo/contracts": "0.2.0", "zod": "3.25.76" }
+}

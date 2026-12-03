@@ -1,0 +1,197 @@
+# 《哀鸿·雪落无声》项目改动与验收记录（CHANGELOG）
+
+> 本仓库当前未初始化 Git，本文档作为**主改动台账与验收记录**，用于后续维护、版本追踪与跨端出包核对。  
+> 故事基线：`哀鸿·雪落无声_v19.0`（只读原稿）｜架构基线：`Local-First v0.2 / 契约 v0.3.0`
+
+---
+
+## [2026-12-03 16:57–17:10] 本地轻量安卓环境搭建、Capacitor 6 真机桥接修复与独立 `.apk` 正式出包
+
+### 本地轻量安卓编译环境
+- 在 `C:\Android\jdk-17`（Eclipse Temurin OpenJDK `17.0.21`）与 `C:\Android\Sdk`（Android Command-Line Tools + `platform-tools` + `platforms;android-34` + `build-tools;34.0.0`）完成零 Android Studio 轻量部署，并持久化用户环境变量 `JAVA_HOME` / `ANDROID_HOME` / `ANDROID_SDK_ROOT`。
+- 在 `frontend/` 安装匹配 `@capacitor/core@6.2.4` 的 Capacitor 6 原生插件（`@capacitor/cli@6`、`@capacitor/android@6`、`@capacitor/app@6`、`@capacitor/keyboard@6`、`@capacitor/status-bar@6`、`@capacitor/preferences@6`、`@capacitor-community/sqlite@6`）。
+
+### 3 处安卓真机关键隐患修复
+- **Capacitor 6 原生插件注册（`frontend/src/platform/androidNativeHost.ts`、`bridge.ts`）**：由旧式 `Capacitor.Plugins[name]` 改为 `Capacitor.isPluginAvailable(name)` + `registerPlugin(name)`，并接入原生 `Keyboard` 软键盘高度监听，避免真机跳过本地 SQLite 引擎退回离线演示模式。
+- **Android SQLite 原生事务与 WAL 兼容（`frontend/src/platform/androidNativeHost.ts`）**：将返回结果行的 `PRAGMA journal_mode = WAL;` 改由 `plugin.query()` 执行（规避 Android `execSQL` 报错），事务改走 `@capacitor-community/sqlite` 原生 `beginTransaction` / `commitTransaction` / `rollbackTransaction`。
+- **只读原稿静态目录与自适应图标（`frontend/scripts/stage-android-story.mjs`、`stage-android-icons.py`、`build-android-release.ps1`、`.github/workflows/*.yml`）**：将原稿同步目标修正至 WebView 根目录 `android/app/src/main/assets/public/xueluo-story/` 并排在 `cap sync android` 之后；新增 `stage-android-icons.py` 生成全套 mdpi–xxxhdpi 传统与自适应 Q 版林翩翩桌面图标（墨松青 `#15231B` 底色）；在 `build-android-release.ps1` 中支持中文目录自动挂载临时 ASCII NTFS 联接点并剥离 `.map` 文件；`AndroidManifest.xml` 允许本地局域网 HTTP 模型端点（`usesCleartextTraffic="true"`）。
+
+### 实际验证与产物
+- **Gradle 编译**：`assembleDebug` 一次编译通过（`BUILD SUCCESSFUL in 1m 45s`，215 tasks），生成可直装 APK：[frontend/release/雪落无声_0.2.0_Android_debug.apk](file:///e:/个人开发项目/跑团开发/frontend/release/雪落无声_0.2.0_Android_debug.apk)（**22.18 MB**）。
+- **APK 签名与结构核验**：
+  - `apksigner verify` 通过（Android Debug 有效签名）；
+  - `aapt2 dump badging` 确认：`package='cn.xueluowusheng.client'`、`versionCode=2`、`versionName='0.2.0'`、`minSdk=22`、`targetSdk=34`、`label='雪落无声'`、`INTERNET` 权限、全 4 架构（`arm64-v8a / armeabi-v7a / x86 / x86_64`）；
+  - ZIP 内部校验确认：`index.html`、`android-engine.mjs`、`builtin-model.local.json`、`xueluo-serif-400/600.woff`、25 张 `.webp` 素材、3 份 `xueluo-story/*.md` 原稿与 `ic_launcher_foreground.png` 全部就位，0 个 `.map` 冗余文件。
+- **总包同步**：刷新 [雪落无声_v0.2.0_完整发布与源码包.zip](file:///e:/个人开发项目/跑团开发/雪落无声_v0.2.0_完整发布与源码包.zip)（含 `01_PC桌面版_双击即玩/` + `02_安卓端_直接安装APK/` + `03_完整项目源码与原稿/`），通过 `testzip()` 完整性与零密钥源码检查。
+- **未测项说明**：本机未连接物理安卓手机或安卓模拟器，APK 已通过静态签名/资源核验，尚待传至你的安卓手机真机点击安装实测。
+
+---
+
+## [2026-12-03 15:46–16:12] 前端 P0–P3 全套质感、性能与双端交互升级
+
+### P0｜离线书卷字体与素材瘦身（50.63 MB → 5.78 MB）
+- **素材 WebP 化与预解码**：
+  - 新增 `frontend/scripts/optimize-media-webp.py`，将 `frontend/public/media/v0.1/` 中 25 张技术副本 PNG（15 张林翩翩立绘 RGBA 保真透明 + 3 张背景 + 7 张 CG）全部转为高质量 WebP（`quality=90, method=6`），同步更新 `manifest.demo.json`；素材总体积由 **50.63 MB 降至 5.78 MB（瘦身 88.6%）**。
+- **离线书卷字体子集**：
+  - 新增 `frontend/scripts/build-serif-subset.py`，基于开源 SIL OFL 1.1 `Noto Serif SC` 生成 `frontend/public/fonts/xueluo-serif-400.woff` 与 `600.woff`（各 1.6 MB，覆盖 4,254 常用简中与古典书卷字/标点），在 `frontend/index.html` 通过相对路径加载，彻底解决 Windows/Android 离线回退到旧版点阵宋体的问题。
+  - 更新 `frontend/src/design/tokens.css`、`frontend/src/reader/reader.css`：支持「书卷宋体 / 温润楷体 / 清晰黑体」三档正文字体实时切换。
+
+### P1｜戏台在场感、阅读器性能优化与掷骰细节
+- **戏台增强（`frontend/src/presentation/CharacterStage.tsx`、`presentation.css`）**：
+  - 新增离屏 `Image.decode()` 预解码与 `face_to_face` 白名单差分空闲预热，消除首次切立绘/背景闪白；
+  - 在严格守住 `behind_wall / unknown_voice` 零人脸红线（R14/R15）前提下，`face_to_face` 态若某轮模型漏填表情字段自动保持上一表情或回落至「通常」，杜绝立绘凭空消失；
+  - 新增按公开时辰 `time_of_day` 驱动的晨/日/暮/夜微妙光氛层（`.stage-time-tint`），以及同存档跨地移动时的 2.6 秒宣纸过场题签（`.stage-scene-plaque`）；移动端赏画末句补全对白引号与 4 行裁切防遮脸。
+- **阅读器重构（`frontend/src/reader/InkThinkingStrip.tsx`、`StoryBlockRow.tsx`、`NovelReader.tsx`、`CheckSlip.tsx`、`FateSlip.tsx`）**：
+  - 拆分独立的 `InkThinkingStrip` 计时组件 + `React.memo` 包装 `StoryBlockRow`，隔离每秒计时刷新对历史长流的无效重渲染；
+  - 仅为新落笔回合追加 260ms 柔和墨迹浮现；收紧短页回切 `wasAtBottomRef` 阈值至 `24px` 防止中途浏览被拉回底部；
+  - 失败/中止恢复条新增「改写重发」（自动将上轮玩家输入填回输入框并聚焦）；
+  - 历史回合末尾新增平时隐形、悬停/聚焦显现的「复制 / 改写 / 回溯（二次确认）」轻操作条；
+  - 为 `CheckSlip` 与 `FateSlip` 补全 1–20 越界校验提示与回车提交，统一 `FateSlip` 落定滚骰反馈。
+
+### P2｜旧卷分支树检索、7 席画卷图鉴与全局音频联动
+- **旧卷重构（`frontend/src/history/HistoryArchiveView.tsx`、`frontend/src/play/play.css`）**：
+  - 按后端 `parent_branch_id` 渲染缩进式故事分支树（标注 `分自「…」`）；
+  - 回溯节点按 `农历 · 地点` 分组，支持关键词检索与 `最新 / 正序` 排序切换；
+  - 「已见画卷」升级为 `已收录 X / 7` 展示，未解锁画卷以零剧透宣纸暗纹占位（严格遵循 R17）。
+- **画卷翻阅与音频全局状态（`frontend/src/presentation/CgCurtain.tsx`、`AudioBar.tsx`、`frontend/src/App.tsx`、`useGameSession.ts`）**：
+  - `CgCurtain` 支持平滑加载显影，图鉴模式下支持 `← / →` 键盘与左右手势翻阅及 `X / N` 计数；
+  - 将 `audioPlaying` 提升至全局 `useGameSession`，修复「小笺」调高音量与顶栏 `AudioBar` 状态脱节及跨 960px 切壳丢状态的问题。
+
+### P3｜设置预览、PC 原生与移动端手势打磨
+- **小笺（`frontend/src/settings/SettingsView.tsx`）**：新增正文字体切换、2 行实时书卷排版预览框、跨服务商切换已保存配置时的主密钥提示、以及折叠式「桌面快捷键一览」。
+- **PC 桌面端（`frontend/src/shell/DesktopShell.tsx`、`shell.css`、`frontend/electron/main.mjs`）**：新增戏台与书卷间可拖拽调宽分隔线（记忆偏好、双击复原）；新增 `Ctrl+B`（戏台开关）与 `Ctrl+I`（方知宥近况）；Electron 启动改为 `show: false` + `ready-to-show`（配 1800ms 兜底）消除首帧闪屏。
+- **Android 移动端（`frontend/src/shell/MobileShell.tsx`、`shell.css`）**：三态书卷升级为跟手阻尼拖拽；放大三态切换键与输入工具栏触控高度；`纯读` 态自动微缩顶栏腾出更多正文行高。
+
+### 实际验证与打包产物
+- **静态检查**：`npm run typecheck` 0 错、`check:public-boundary` 0 泄漏、`npm run build` 成功、`impeccable detect --json src` 返回 `[]`。
+- **双端 Chromium 实机验收（`1440×900` & `390×844`）**：0 控制台报错、0 网络失败请求；WebP 立绘/CG 与离线 `XueLuoSerif` 字体均 200 加载；字体切换、实时预览、音频滑块与顶栏同步、拖拽分栏与双击复原、段尾微操作、快捷键 `Ctrl+B/I`、检定越界提示、分支树缩进、章节检索与排序、7 席图鉴与 `CgCurtain` 展卷、移动端 `纯读` 微缩顶栏与 `赏画` 构图（0 横向溢出）全部通过。
+- **桌面出包与冷启冒烟**：重编 Windows 独立绿色便携版 `frontend/release/雪落无声_0.2.0_绿色便携版.exe`（由 125 MB 瘦身至 **109.20 MB**），隔离 `--user-data-dir` 冷启 6 秒存活、自动激活内置模型、DPAPI 落盘与 `window ready-to-show` 正常；同步刷新总整合包 `雪落无声_v0.2.0_完整发布与源码包.zip` 并通过 `testzip()` 完整性校验。
+
+---
+
+## [2026-12-03 15:25–15:35] 方案 B 去正则瘦身验收全通（12/12）与最终版 Windows `.exe` 出包
+
+### 引擎侧（Codex 方案 B 重构：`packages/engine/`）
+- **彻底移除正文中文词组正则复审**：
+  - `packages/engine/src/domain/narrative.ts` 由 589 行瘦身至 286 行；移除 `movement-evidence.ts`、`questionEvidence`、中文词组匹配等脆弱语义正则，保留全部结构化硬红线（日期门禁、日历 DAG、墙缝封死禁隔墙递香囊、锁骰/命运骰、未辨身份禁提真名、隔墙面容拦截、`fast_forward` 边界与 OOC 隔离）。
+  - Stage 2 填表员支持语义反馈 `writer_issue`（如 `player_agency`、`unauthorized_transition`），仅在真正越界时触发作家重写；清理过时正则单测后保持 **35 个文件 / 451 项自动化测试全绿**。
+
+### 双端同步与打包产物
+- 重编 PC 引擎包 `frontend/dist-electron/engine.mjs` 与安卓引擎包 `frontend/dist-android/android-engine.mjs`（瘦身至 296 kB）。
+- 重新打包 Windows 独立免解压版 `frontend/release/win-unpacked/雪落无声.exe` 与单文件便携版 `frontend/release/雪落无声_0.2.0_绿色便携版.exe`（合入方案 B 引擎 + 前端 6 项体验优化 + 6 项滚动修复 + `timeout_seconds` 透传 + Q 版林翩翩图标 + 内置智谱 `glm-4.7` 脱敏配置）。
+- 打出总整合归档包 `雪落无声_v0.2.0_完整发布与源码包.zip`（约 253 MB，含 `01_PC桌面版_双击即玩/`、`02_安卓端_引擎与构建包/`、`03_完整项目源码与原稿/`，已通过 `testzip()` 完整性与零密钥源码清洗校验）。
+
+### 最终全链路真模型实测（隔离临时 SQLite，内置 `glm-4.7`）
+- **自动化与安全**：`check:fixtures`、`typecheck`、`vitest run`（**35 文件 / 451 测试**）全绿；`check:public-boundary` 0 泄漏。
+- **全链路 12 / 12 项全部通过（0 玩家重试，31 次 HTTP 请求 100% HTTP 200、0 超时，作家均耗 7.5–8.8s / 填表员 2.4–2.5s）**：
+  1. `雪落无声.exe` 隔离零存档冷启：自动激活内置智谱 `glm-4.7`，DPAPI 加密落盘 `secrets.dpapi.json`，主窗口加载就绪无报错。
+  2. **永定门偷听教学骰**：`needs_character_setup` → `select_specialty(cunning)` → DC 10 (+2) → `GM 代掷`（`16 + 2 = 18`）→ 0.4s 落盘原稿对白（0 重试）。
+  3. **永定门 → 转观察院交接**：走近（6.4s）→ 答话 → 同意转送（13.2s）**1 次直达 `痘神庙东偏院`**。
+  4. **观察院看院人落簿**：18.3s 0 重试通过，正确进入看院人待答停点。
+  5. **有限快进（`fast_forward` 30 分钟）**：在自由行动态 11.5s 1 次通过；在 `npc_question_pending` 待答态准确拦截返回 `FORBIDDEN`。
+  6. **场外问答（OOC 单步快通道）**：单次请求直出（3.9–7.5s），0 改写游戏时钟。
+  7. **历史与存档管理（7/7）**：`revise_expression`、`backtrack_to_turn`、`activate_branch`、`renameCampaign`、口令加密 `exportSaveArchive`/`importSaveArchive`、`exportNovelMarkdown`、`deleteCampaign` 全通。
+  8. **S03 隔门未辨声红线**：7.2s 1 次通过（0 泄露姓名、`charAsset = null`）。
+  9. **S02 偏院当面多轮情感互动**：12.2s / 12.6s 均 0 重试通过。
+  10. **D+7（三月十三）回令送达**：11.8s 1 次通过，SQLite 落账 `return_order_received`。
+  11. **D+10（三月十六）偏院旧缝被堵**：7.9s 1 次通过，SQLite 落账 `courtyard_crack_blocked`。
+  12. **离城触发命运骰 → PE 结局 & HE 和解推进至后日谈**：离城 22.9s 0 重试触发「这一下，看运气。」→ 自掷 `15` 点 0.4s 宣告 `PE`；HE 和解 14.0s 推进至 `HE/afterword`。
+- **明确记录未测项**：安卓 `.apk` 真机安装实测、DeepSeek / Gemini 第二家 API 抽测尚未执行。
+
+---
+
+## [2026-12-03 14:47–15:01] 前端 6 项体验优化与顶栏减负
+
+- **改动文件**：
+  - `frontend/src/shell/DesktopShell.tsx`：移除桌面顶栏易误触的「窗口置顶（图钉）」按钮，顶栏减负；为 `Ctrl+T` 主题切换增加输入框焦点保护（输入文字时不误切主题）。
+  - `frontend/src/session/useGameSession.ts`：修复跨存档/支线切换草稿串档 Bug，切至空白草稿的存档时自动清空输入框（`setDraft(saved ?? '')`）。
+  - `frontend/src/play/PlayComposer.tsx`、`frontend/src/play/play.css`：在导语未确认、择定本事、检定/命运骰待掷、本轮失败/中止、全卷终等阻断态下，自动锁定「行动」输入并展示温和引导条（`.action-gate-bar`），同时保持「场外」提问通道可用。
+  - `frontend/src/reader/NovelReader.tsx`：新增对白书卷引号归一排版（未带引号自动补 `「…」`，已带不重复套）；等待落笔文案按耗时分三段温和安抚（`正在落笔` → `正在斟酌行文` → `仍在落笔，请稍候`）。
+  - `frontend/src/shell/TitleView.tsx`、`frontend/src/shell/shell.css`：存档列表新增当前游玩存档「当前」徽章与相对更新时间（`刚刚 / N 分钟前 / 昨天`）。
+  - `frontend/src/play/StatusDrawer.tsx`：「入京随身旧物」文案更正为「入京初始行囊」，避免与动态背包混淆。
+- **实际跑过的验证**：
+  - `npm run typecheck`、`check:public-boundary`（0 泄漏）、`npm run build` 全部通过；`impeccable detect --json src` 返回 `[]`。
+  - 真实浏览器（`1440×900`）6/6 项逐一实测通过：无置顶按钮、导语阻断提示与 `行动/场外` 切换解禁、跨存档草稿完全隔离、`当前` 徽章与 `刚刚` 时间、S02 对白引号不重套、近况抽屉文案、0 控制台/未捕获报错。
+- **未测或已知遗留**：已随 `15:25–15:35` 方案 B 出包一并合入最新 Windows `.exe`。
+
+---
+
+## [2026-12-03 上午 ~ 中午] 叙事双步架构解耦、超时治理与契约 v0.3.0 对齐
+
+### 引擎侧（Codex 负责，`packages/engine/`、`packages/contracts/`）
+- **超时与思考模式治理**（`packages/engine/src/providers/index.ts`、`packages/contracts/README.md`）：
+  - 为 GLM-4.7 系列剧情 JSON 请求增加关闭思考参数，并配合 400/422 能力回退缓存；真实请求超时从 45s 频发降至 **0 超时**（平均 1–12s）。
+  - 公开契约新增可选 `timeout_seconds`（15–180 秒整数，旧档缺省 45 秒）。
+- **叙事双步解耦**（`packages/engine/src/narrative/writer.ts`、`prompt-instructions.ts`、`event-choices.ts`、`extraction-check.ts`、`model-output.ts`、`departure-evidence.ts`、`turn-preset.ts`、`index.ts`）：
+  - 拆分为 **Stage 1 作家（仅产出自然正文 `blocks`）+ Stage 2 填表员（只读正文与本轮白名单，提取 `events` / `response_point` / `decision` / `presentation`）**。
+  - 按错误类型分流重试：填表类错误保留作家已写好的正文仅重试填表员，只有真正碰触正文红线才重写正文；`ooc_question` 走单步快速通道。
+- **规则与证据校准**（`packages/engine/src/domain/narrative.ts`、`movement-evidence.ts`、`ending-evidence.ts`）：
+  - 修复隔墙认声听觉证据、正式转收容需完成检视并到二月十三清晨、封死墙缝禁止递香囊。
+  - 放宽同句问号后的自然叮嘱尾句与普通回合无尾问祈使句降级；支持离城跨相邻句证据识别。
+
+### 前端侧（Antigravity 负责，`frontend/`）
+- **契约 `timeout_seconds` 对齐**：
+  - `frontend/src/api/localEngineAdapter.ts`：`saveModelConfig` 与 `testModelConnection` 透传 15–180 整数 `timeout_seconds`；`getModelConfig` / `activateBuiltinModel` 读取 `cfg.timeout_seconds ?? 45`。
+  - `frontend/src/platform/androidNativeHost.ts`：同步 `activateAndroidBuiltinModel` 返回类型与超时透传。
+- **引擎包同步重编**：
+  - 同步更新 `frontend/dist-electron/engine.mjs` 与 `frontend/dist-android/android-engine.mjs`。
+
+---
+
+## [2026-12-03 04:00–04:15] 前端滚动位置保持与防跳顶专项修复
+
+### 改动文件
+- 新增 `frontend/src/platform/usePreserveScroll.ts`：标签页切回可见首帧通过 `useLayoutEffect` 同步还原 `scrollTop`。
+- 修改 `frontend/src/shell/shell.css`：新增 `.workspace-pane` 与 `.is-hidden-pane`，替代卸载式条件渲染。
+- 修改 `frontend/src/shell/DesktopShell.tsx`、`frontend/src/shell/MobileShell.tsx`：
+  - `卷首 / 行记 / 旧卷 / 小笺` 四视图常驻保活，非行记页暂停飘雪画布；移动端 `图文 / 赏画 / 纯读` 切换不再卸载阅读器与输入框；无存档时禁用 `行记` 按钮；顶栏双击最大化排除内部按钮点击。
+- 修改 `frontend/src/reader/NovelReader.tsx`、`frontend/src/reader/reader.css`：
+  - 移除 `.reader-viewport` 全局 `scroll-behavior: smooth` 与历史正文入场闪烁动画；
+  - 切回 `行记` 或切换存档时瞬时定位（在底直达底部、中途精确回到原像素），仅新内容追加时平滑跟滚；
+  - 移除挂载即误写第 0 段书签的 `IntersectionObserver`，改为用户真实滚动 450ms 防抖保存 `reading_cursor`。
+- 修改 `frontend/src/shell/TitleView.tsx`、`frontend/src/history/HistoryArchiveView.tsx`、`frontend/src/settings/SettingsView.tsx`：全页接入 `usePreserveScroll`；存档行内重命名改用 `focus({ preventScroll: true })`。
+
+### 验证记录
+- `npm run typecheck`、`check:public-boundary`、`npm run build` 0 报错；`impeccable detect --json frontend/src` 返回 `[]`。
+- 真实浏览器实测（`1440×900` 桌面 + `390×844` 移动，0 控制台报错）：`旧卷 ↔ 行记`、`小笺 ↔ 行记`、切昼夜主题、开合近况抽屉/戏台/快进、移动 `图文 ↔ 赏画` 全部 0px 跳顶、0 从头扫到底部。
+
+---
+
+## [2026-12-03 02:30–04:00] Wave 3 全端体验打磨、内置模型注入与双端一键打包体系
+
+### 改动亮点
+- **音频与动效气氛**：
+  - `frontend/src/presentation/audioEngine.ts`、`AudioBar.tsx`、`SnowCanvas.tsx`、`CharacterStage.tsx`、`CheckSlip.tsx`、`FateSlip.tsx`、`CgCurtain.tsx`：三通道音频 + 程序化古风拟音、飘雪粒子、双缓冲 480ms 背景淡入（17 地点映射）、d20 滚骰印章与 CG 卷轴展开动效。
+- **玩家体验与桌面原生能力**：
+  - 新增 `StatusDrawer.tsx`（方知宥公开近况）；`SettingsView.tsx` 支持多配置档切换（仅存非密钥元数据）与可折叠高级参数；`PlayComposer.tsx` 自动增高输入框与窄屏 `@container` 自适应；桌面端快捷键（`Ctrl+1..4`、`Ctrl+\`、`Ctrl+T`）、窗口位置记忆、中文右键菜单与系统原生存档弹窗。
+- **自定义图标与 Windows 独立 `.exe`**：
+  - 导入 Q 版林翩翩立绘为 `frontend/electron/logo-source.jpg`，新增 `frontend/scripts/build-icon-from-logo.py` 生成宣纸古铜框圆角图标（`icon.ico` / `icon.png` / `public/icon.png`）。
+  - 配置 `frontend/electron-builder.json`（`asar: false`），新增 `frontend/scripts/build-win-release.ps1` 与 `frontend/一键打包PC版.cmd`，产出免解压版 `frontend/release/win-unpacked/雪落无声.exe` 与单文件便携版 `frontend/release/雪落无声_0.2.0_绿色便携版.exe`（含旧开发数据一次性自动迁移）。
+- **安卓 APK 闭环与 CI 自动化**：
+  - 新增 `frontend/scripts/build-android-engine-bundle.mjs`、`frontend/src/platform/androidNativeHost.ts`、`frontend/scripts/build-android-release.ps1`、`frontend/一键打包安卓APK.cmd`、`.github/workflows/build-android-apk.yml`、`.github/workflows/release-dual-platform.yml`。
+  - 编写操作手册：`docs/handoff/BUILD_AND_RELEASE_GUIDE.md`、`docs/handoff/ANDROID_APK_BUILD_GUIDE.md`。
+- **内置智谱 Coding Plan 私密注入机制（0 明文进源码/公开区）**：
+  - 新增 `frontend/.env.builtin.example`、本地忽略文件 `frontend/.env.builtin.local`、`frontend/server/builtinModelLoader.mjs`、`frontend/scripts/stage-builtin-model.mjs`，更新 `frontend/.gitignore`。
+  - 前端 `SettingsView.tsx` 新增「内置体验 / 自定义 API」切换与智谱 Coding 预设，Electron/Vite/Android 三端首启自动激活且不向渲染层暴露任何原始密钥。
+
+---
+
+## [2026-12-02 晚 ~ 12-03 凌晨] Wave 1–2 基础架构、双壳客户端与本地引擎首次合体
+
+- 完成 Local-First 架构对齐文档 `docs/handoff/CODEX_LOCAL_ENGINE_ALIGNMENT_v0.2.md` 与协同红线 `AGENTS.md`。
+- 搭建 `frontend/` React 19 + TS 5.7 + Vite 6 + Electron 35 客户端与宣纸/寒夜墨卷双主题 Design System，接通 Codex 本地 SQLite 引擎。
+- 实现流式/异步回合等待条（`正在落笔` + 计时 + `停止`）、行内失败/中断恢复条（`重试本轮`）、`retryFailedCommand` 异步失败修复、`快进` 浮层、历史行内改写抽屉（润色/改写事实开支线）、卷首存档改名与二次确认删除、`FateSlip` 命运骰与 6 结局印章横幅。
+
+---
+
+## 维护约定（后续更新模板）
+
+每次完成一轮实质改动或重新出包，请按以下格式在顶部追加：
+
+```markdown
+## [YYYY-MM-DD HH:mm] 本次更新主题
+- **改动文件**：...
+- **解决的问题 / 新增能力**：...
+- **实际跑过的验证**：（自动化测试数 / 真模型实测项 / `.exe` 或 `.apk` 出包核验）
+- **未测或已知遗留**：...
+```

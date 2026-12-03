@@ -1,0 +1,38 @@
+import type { NarrativeProposal } from "@xueluo/contracts/internal";
+
+const terminalQuestionMark = /[^?？\s][?？]$/u;
+const playerDecisionDuringWait = /(?:你|知宥)(?:当即|终于|便|于是|随即)?(?:作出决定|决定了|作主|答应了|点头应允|承诺了|选择了)/u;
+const playerReplyDuringWait = /(?:你|知宥)(?:便|就|当即|随即|接着|随后)?(?:答了|答道|回答说|报了姓名|伸出了手|交出了文书)/u;
+
+function dialogueText(text: string): string {
+  return text.trim().replace(/^[「『“‘"]+|[\s」』”’"。.]+$/gu, "");
+}
+
+export function fastForwardQuestion(blocks: NarrativeProposal["blocks"], blockNumber = blocks.length): string | undefined {
+  const block = blocks[blockNumber - 1];
+  if (block?.kind !== "dialogue" || block.speaker === "player") return;
+  const text = dialogueText(block.text);
+  if (terminalQuestionMark.test(text)) return text;
+  if (text && block.speaker) return block.text.trim();
+}
+
+export function checkFastForwardBoundary(proposal: NarrativeProposal): string | undefined {
+  const { blocks, response_point } = proposal;
+  if (response_point.type === "npc_question_pending") {
+    const question = dialogueText(response_point.question);
+    const matches = (line: string | undefined) => {
+      const normalized = line ? dialogueText(line) : undefined;
+      return normalized === question || (terminalQuestionMark.test(question) && normalized?.endsWith(question));
+    };
+    if (!matches(fastForwardQuestion(blocks))) {
+      if (blocks.slice(0, -1).some((_, index) => matches(fastForwardQuestion(blocks, index + 1)))) {
+        return "Fast forward continued past a player choice";
+      }
+      return "Narration must end at the pending question";
+    }
+  }
+  if (blocks.some(block => (block.kind === "narration" || block.kind === "dialogue") &&
+      (playerDecisionDuringWait.test(block.text) || playerReplyDuringWait.test(block.text)))) {
+    return "Waiting did not authorize a decision on the player's behalf";
+  }
+}

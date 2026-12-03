@@ -1,0 +1,562 @@
+/* Presentation Layer: Theatrical Ink-Pine Stage, Dual-Ratio CG Curtain, Audio Pill */
+
+.stage-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--stage-pine-deep);
+  color: var(--stage-ink-text);
+  user-select: none;
+}
+
+.stage-bg-layer {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center 46%;
+  opacity: 0.72;
+  transition: opacity 480ms var(--ease-mac), transform 600ms var(--ease-mac);
+  animation: fadeInSoft 480ms var(--ease-mac);
+}
+
+.stage-bg-layer.is-dimmed {
+  opacity: 0.56;
+}
+
+.stage-bg-layer.is-exiting {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Subtle time-of-day atmospheric color veil */
+.stage-time-tint {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  transition: background 600ms var(--ease-mac);
+}
+
+.stage-time-tint.mood-dawn {
+  background: linear-gradient(
+    to bottom,
+    rgba(216, 229, 236, 0.14) 0%,
+    rgba(216, 229, 236, 0.03) 48%,
+    transparent 100%
+  );
+}
+
+.stage-time-tint.mood-day {
+  background: transparent;
+}
+
+.stage-time-tint.mood-dusk {
+  background: linear-gradient(
+    to bottom,
+    rgba(196, 132, 82, 0.16) 0%,
+    rgba(156, 86, 54, 0.08) 46%,
+    rgba(15, 25, 19, 0.18) 100%
+  );
+}
+
+.stage-time-tint.mood-night {
+  background:
+    radial-gradient(circle at 50% 82%, rgba(223, 178, 114, 0.12) 0%, transparent 52%),
+    linear-gradient(to bottom, rgba(8, 15, 22, 0.42) 0%, rgba(12, 22, 18, 0.28) 100%);
+}
+
+/* Transient location-change title plaque */
+.stage-scene-plaque {
+  position: absolute;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 9px 20px;
+  border-radius: var(--radius-artwork);
+  background: rgba(16, 28, 21, 0.84);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(223, 196, 146, 0.42);
+  box-shadow: 0 10px 28px rgba(8, 15, 11, 0.36);
+  pointer-events: none;
+  animation: plaqueGlide 2.6s var(--ease-mac) forwards;
+}
+
+.stage-scene-plaque-loc {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--stage-ink-text);
+  white-space: nowrap;
+}
+
+.stage-scene-plaque-time {
+  font-size: 11.5px;
+  color: var(--stage-brass);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+@keyframes plaqueGlide {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+  14% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  82% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -4px);
+  }
+}
+
+:root[data-reduced-motion='true'] .stage-scene-plaque {
+  animation: none;
+}
+
+.stage-snow-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Concentric subtle pine atmosphere & dark edge vignette (honors 《翩翩集》 hero depth) */
+.stage-atmosphere {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      circle at 50% 42%,
+      rgba(244, 238, 224, 0.14) 0%,
+      rgba(21, 35, 27, 0.25) 46%,
+      rgba(15, 26, 19, 0.86) 100%
+    ),
+    linear-gradient(
+      to bottom,
+      rgba(17, 29, 22, 0.54) 0%,
+      rgba(17, 29, 22, 0.08) 28%,
+      rgba(17, 29, 22, 0.12) 72%,
+      rgba(15, 25, 19, 0.84) 100%
+    );
+}
+
+/* Warm pale moonlit paper halo behind dark-celadon character robe to prevent edge melting */
+.stage-figure-halo {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  width: 78%;
+  height: 76%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at 50% 38%,
+    rgba(246, 240, 226, 0.24) 0%,
+    rgba(223, 196, 146, 0.09) 42%,
+    transparent 74%
+  );
+  transition: opacity var(--dur-slow) var(--ease-mac);
+}
+
+.stage-sprite-wrap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.stage-sprite-img {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  transition: opacity 220ms var(--ease-fade);
+  will-change: opacity;
+  filter: drop-shadow(0 16px 32px rgba(10, 18, 13, 0.44));
+}
+
+.stage-root.mode-desktop .stage-sprite-img {
+  height: 92%;
+  width: auto;
+  max-width: 94%;
+  object-fit: contain;
+  object-position: bottom center;
+}
+
+.stage-root.mode-mobile-balanced .stage-sprite-img {
+  top: 4%;
+  bottom: auto;
+  width: min(86vw, 390px);
+  height: auto;
+  object-fit: cover;
+  object-position: 50% 10%;
+}
+
+.stage-root.mode-mobile-gaze .stage-sprite-img {
+  height: 88%;
+  width: auto;
+  max-width: 96vw;
+  object-fit: contain;
+  object-position: bottom center;
+}
+
+/* Quiet architectural caption bar at bottom of desktop stage */
+.stage-footer-bar {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 14px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.stage-scene-tag {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 13px;
+  border-radius: 10px;
+  background: rgba(18, 30, 23, 0.72);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(223, 196, 146, 0.22);
+  pointer-events: auto;
+}
+
+.stage-scene-location {
+  font-family: var(--font-serif);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--stage-ink-text);
+  letter-spacing: 0.04em;
+}
+
+.stage-scene-date {
+  font-size: 12px;
+  color: var(--stage-ink-muted);
+}
+
+.stage-acoustic-pill {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  max-width: calc(100% - 32px);
+  padding: 11px 18px;
+  border-radius: var(--radius-pill);
+  background: rgba(19, 32, 24, 0.82);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(223, 196, 146, 0.34);
+  color: var(--stage-ink-text);
+  font-family: var(--font-serif);
+  font-size: 14px;
+  white-space: nowrap;
+  letter-spacing: 0.04em;
+  box-shadow: 0 12px 32px rgba(8, 15, 11, 0.36);
+}
+
+.stage-acoustic-pill svg {
+  color: var(--stage-brass);
+}
+
+.stage-gaze-quote {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: calc(92px + var(--safe-bottom));
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: rgba(18, 30, 23, 0.76);
+  backdrop-filter: blur(18px);
+  border: 1px solid rgba(223, 196, 146, 0.24);
+  color: var(--stage-ink-text);
+  font-family: var(--font-serif);
+  font-size: 15px;
+  line-height: 1.75;
+}
+
+.stage-gaze-speaker {
+  display: block;
+  margin-bottom: 4px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: var(--stage-brass);
+  letter-spacing: 0.06em;
+}
+
+.stage-gaze-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.stage-demo-chip {
+  padding: 4px 9px;
+  border-radius: var(--radius-pill);
+  background: rgba(19, 32, 24, 0.66);
+  border: 1px solid rgba(223, 196, 146, 0.22);
+  color: var(--stage-ink-muted);
+  font-size: 11px;
+  pointer-events: auto;
+}
+
+/* Expression bar for quick demo verification on S02 */
+.stage-exp-strip {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  right: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  pointer-events: auto;
+}
+
+.stage-exp-chip {
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(223, 196, 146, 0.24);
+  background: rgba(15, 25, 19, 0.82);
+  backdrop-filter: blur(12px);
+  color: rgba(240, 234, 224, 0.82);
+  font-size: 11.5px;
+  font-weight: 400;
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-fast) var(--ease-mac),
+    border-color var(--dur-fast) var(--ease-mac),
+    color var(--dur-fast) var(--ease-mac);
+}
+
+.stage-exp-chip:hover {
+  border-color: rgba(223, 196, 146, 0.62);
+  color: #FBF9F4;
+}
+
+.stage-exp-chip.is-current,
+.stage-exp-chip.is-current:hover {
+  background: #E5CA96;
+  border-color: #E5CA96;
+  color: #132018;
+  font-weight: 600;
+}
+
+/* Audio Pill (《翩翩集》 inspired pill refined to macOS chrome) */
+.audio-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px 0 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--brass-border);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: 12.5px;
+  transition:
+    background-color var(--dur-fast) var(--ease-mac),
+    border-color var(--dur-fast) var(--ease-mac),
+    transform 120ms var(--ease-mac);
+}
+
+.audio-pill:hover {
+  background: var(--bg-surface-hover);
+  border-color: var(--brass);
+}
+
+.audio-pill:active {
+  transform: scale(0.98);
+}
+
+.audio-pill.on-dark {
+  background: rgba(24, 39, 30, 0.72);
+  border-color: rgba(223, 196, 146, 0.36);
+  color: var(--stage-ink-text);
+}
+
+.audio-pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--brass);
+}
+
+.audio-pill-dot.is-playing {
+  animation: pulseDot 2s ease-in-out infinite;
+}
+
+.audio-pill-sep {
+  opacity: 0.35;
+}
+
+/* Mounted Dual-Ratio CG Exhibition Curtain */
+.cg-curtain-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100dvh;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: calc(28px + var(--safe-top)) 20px calc(28px + var(--safe-bottom));
+  background: var(--bg-overlay);
+  backdrop-filter: blur(22px) saturate(120%);
+  animation: fadeInSoft 320ms var(--ease-mac);
+}
+
+.cg-frame-outer {
+  position: relative;
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  max-width: min(92vw, 1120px);
+  max-height: calc(100dvh - 136px - var(--safe-top) - var(--safe-bottom));
+  background: rgba(19, 32, 24, 0.92);
+  border: 1px solid rgba(223, 196, 146, 0.36);
+  border-radius: var(--radius-artwork);
+  box-shadow: var(--shadow-mac-lg);
+  animation: scrollUnfurl 420ms var(--ease-mac);
+}
+
+@keyframes scrollUnfurl {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+:root[data-reduced-motion='true'] .cg-frame-outer {
+  animation: none;
+}
+
+.cg-frame-inner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: min(64vw, 320px);
+  min-height: 200px;
+  border: 1px solid rgba(223, 196, 146, 0.18);
+  overflow: hidden;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.cg-loading-hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-serif);
+  font-size: 14px;
+  letter-spacing: 0.14em;
+  color: var(--stage-brass);
+  opacity: 0.8;
+}
+
+.cg-image {
+  display: block;
+  max-width: min(86vw, 1080px);
+  max-height: calc(100vh - 170px - var(--safe-top) - var(--safe-bottom));
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 280ms var(--ease-mac);
+}
+
+.cg-image.is-loaded {
+  opacity: 1;
+}
+
+.cg-curtain-actions {
+  margin-top: 20px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cg-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid rgba(223, 196, 146, 0.38);
+  background: rgba(24, 39, 30, 0.85);
+  color: var(--stage-ink-text);
+  transition: all var(--dur-fast) var(--ease-mac);
+}
+
+.cg-nav-btn:hover {
+  background: var(--stage-brass);
+  color: #15211A;
+  border-color: var(--stage-brass);
+}
+
+.cg-counter-pill {
+  padding: 0 11px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(223, 196, 146, 0.24);
+  background: rgba(18, 30, 23, 0.72);
+  color: var(--stage-ink-muted);
+  font-size: 12px;
+}
+
+.cg-close-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 22px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(223, 196, 146, 0.42);
+  background: rgba(24, 39, 30, 0.85);
+  color: var(--stage-ink-text);
+  font-size: 13.5px;
+  transition: all var(--dur-fast) var(--ease-mac);
+}
+
+.cg-close-btn:hover {
+  background: var(--stage-brass);
+  color: #15211A;
+  border-color: var(--stage-brass);
+}

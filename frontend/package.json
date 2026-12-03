@@ -1,0 +1,44 @@
+{
+  "name": "xueluo-frontend",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "main": "electron/main.mjs",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "tsc -b && vite build",
+    "build:icon": "python ./scripts/build-icon-from-logo.py",
+    "build:engine": "node ./scripts/build-engine-bundle.mjs",
+    "build:engine:android": "node ./scripts/build-android-engine-bundle.mjs",
+    "desktop": "npm run build && npm run build:engine && npm run build:icon && electron .",
+    "desktop:launch": "electron .",
+    "pack:win": "npm run build && npm run build:engine && node ./scripts/stage-builtin-model.mjs && npx electron-builder --config electron-builder.json --win",
+    "release:win": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/build-win-release.ps1",
+    "release:android": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/build-android-release.ps1",
+    "typecheck": "tsc --noEmit",
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "sync:demo-assets": "node ../scripts/sync-demo-assets.mjs",
+    "check:public-boundary": "node ./scripts/check-public-boundary.mjs"
+  },
+  "dependencies": {
+    "@capacitor-community/sqlite": "^6.0.2",
+    "@capacitor/android": "^6.2.4",
+    "@capacitor/app": "^6.0.3",
+    "@capacitor/cli": "^6.2.4",
+    "@capacitor/core": "^6.2.0",
+    "@capacitor/keyboard": "^6.0.4",
+    "@capacitor/preferences": "^6.0.4",
+    "@capacitor/status-bar": "^6.0.3",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.6",
+    "@types/react-dom": "^19.0.3",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^35.2.0",
+    "electron-builder": "^26.18.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0"
+  }
+}
