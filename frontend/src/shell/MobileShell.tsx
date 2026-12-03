@@ -1,8 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   IconArchive,
   IconBookOpen,
+  IconChevronDown,
   IconClose,
+  IconExpand,
+  IconEye,
+  IconEyeOff,
   IconMenu,
   IconMoon,
   IconScroll,
@@ -12,7 +16,7 @@ import {
 } from '../design/icons';
 import { HistoryArchiveView } from '../history/HistoryArchiveView';
 import { subscribeAndroidBackButton, subscribeKeyboardHeight } from '../platform/bridge';
-import { PlayComposer } from '../play/PlayComposer';
+import { MobilePlayBar } from '../play/MobilePlayBar';
 import { StatusDrawer } from '../play/StatusDrawer';
 import { AudioBar } from '../presentation/AudioBar';
 import { CharacterStage } from '../presentation/CharacterStage';
@@ -26,66 +30,37 @@ interface MobileShellProps {
   session: GameSessionController;
 }
 
-type SheetState = 'balanced' | 'reading' | 'gaze';
-
 /**
- * Standalone Android APK Mobile Shell:
- * Combines Meiju's full-bleed theatrical stage presence with 《雪落无声》's continuous novel flow
- * via a finger-tracked 3-state Xuan-paper scroll sheet (`balanced` / `reading` / `gaze`).
+ * Native Mobile Visual-Novel / Companion Shell (Scheme A):
+ * - Full-bleed character & background stage ALWAYS stays present behind the UI so every
+ *   expression change is immediately visible and NEVER gets covered by accidental scroll/keyboard locks.
+ * - Default play mode renders a soft feathered lower translucent novel flow (~46% height)
+ *   + sleek single-row MobilePlayBar (`[ + ] [ Input ] [ Send ]`).
+ * - One-tap Eye toggle (`hideUi`) cleanly hides text for unobstructed art viewing (tap anywhere to restore).
+ * - Explicit `展卷回看` button opens full-height Xuan-paper / Night-ink history reader on demand.
  */
 export function MobileShell({ session }: MobileShellProps) {
   const { section, setSection, snapshot, blocks, prefs, updatePrefs, manifest, busy } = session;
-  const [sheetState, setSheetState] = useState<SheetState>('balanced');
+  const [hideUi, setHideUi] = useState(false);
+  const [historyExpanded, setHistoryExpanded] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
-  const [dragOffsetY, setDragOffsetY] = useState(0);
-  const [isDraggingSheet, setIsDraggingSheet] = useState(false);
-  const touchStartYRef = useRef<number | null>(null);
 
-  const handleSheetTouchStart = (e: React.TouchEvent) => {
-    touchStartYRef.current = e.touches[0]?.clientY ?? null;
-    setDragOffsetY(0);
-    setIsDraggingSheet(true);
-  };
-
-  const handleSheetTouchMove = (e: React.TouchEvent) => {
-    if (touchStartYRef.current === null) return;
-    const curY = e.touches[0]?.clientY ?? touchStartYRef.current;
-    const rawDy = curY - touchStartYRef.current;
-    // Soft rubber-band damping when dragging beyond bounds
-    const maxUp = sheetState === 'reading' ? -28 : -220;
-    const maxDown = sheetState === 'gaze' ? 28 : 240;
-    const clamped = Math.max(maxUp, Math.min(maxDown, rawDy));
-    setDragOffsetY(clamped);
-  };
-
-  const handleSheetTouchEnd = (e: React.TouchEvent) => {
-    setIsDraggingSheet(false);
-    setDragOffsetY(0);
-    if (touchStartYRef.current === null) return;
-    const endY = e.changedTouches[0]?.clientY ?? touchStartYRef.current;
-    const dy = endY - touchStartYRef.current;
-    touchStartYRef.current = null;
-    if (Math.abs(dy) < 34) return;
-    if (dy < 0) {
-      // Swipe up: expand reading area
-      setSheetState((prev) => (prev === 'gaze' ? 'balanced' : 'reading'));
-    } else {
-      // Swipe down: reveal theatrical stage
-      setSheetState((prev) => (prev === 'reading' ? 'balanced' : 'gaze'));
-    }
-  };
-
-  // Automatically collapse stage into `reading` mode whenever Android soft keyboard appears (F02 / R23)
+  // Track Android soft keyboard height smoothly via --keyboard-height CSS var.
+  // Never permanently forces full-screen reading; closing keyboard restores portrait naturally!
   useEffect(() => {
-    return subscribeKeyboardHeight((px) => {
-      if (px > 0) {
-        setSheetState('reading');
-      }
-    });
+    return subscribeKeyboardHeight(() => undefined);
   }, []);
 
-  // Android hardware back button: close drawer / gallery / CG or return to Title cleanly
+  // Reset transient overlays cleanly when leaving Play screen
+  useEffect(() => {
+    if (section !== 'play') {
+      setHideUi(false);
+      setHistoryExpanded(false);
+    }
+  }, [section]);
+
+  // Android hardware back button hierarchy: Status -> Drawer -> CG -> Clean Gaze -> History Sheet -> Title
   useEffect(() => {
     return subscribeAndroidBackButton(() => {
       if (statusOpen) {
@@ -96,8 +71,20 @@ export function MobileShell({ session }: MobileShellProps) {
         setDrawerOpen(false);
         return true;
       }
+      if (session.activeCgCue) {
+        session.setActiveCgCue(null);
+        return true;
+      }
       if (session.galleryCgAssetId) {
         session.setGalleryCgAssetId(null);
+        return true;
+      }
+      if (hideUi) {
+        setHideUi(false);
+        return true;
+      }
+      if (historyExpanded) {
+        setHistoryExpanded(false);
         return true;
       }
       if (section !== 'title') {
@@ -106,21 +93,9 @@ export function MobileShell({ session }: MobileShellProps) {
       }
       return false;
     });
-  }, [statusOpen, drawerOpen, section, session, setSection]);
-
-  // Latest spoken/narrative line for Meiju-style full-stage Gaze mode
-  const latestBlock = [...blocks]
-    .reverse()
-    .find((b) => b.kind === 'dialogue' || b.kind === 'narration');
-  const latestLine = latestBlock
-    ? {
-        speaker: latestBlock.speaker?.display_name,
-        text: latestBlock.text
-      }
-    : null;
+  }, [statusOpen, drawerOpen, hideUi, historyExpanded, section, session, setSection]);
 
   const isPlay = section === 'play' && Boolean(snapshot);
-  const isCompactTopbar = isPlay && sheetState === 'reading';
   const routeKey = snapshot ? `${snapshot.campaign_id}:${snapshot.branch_id}` : '';
 
   const navigate = (next: NavSection) => {
@@ -130,8 +105,10 @@ export function MobileShell({ session }: MobileShellProps) {
 
   return (
     <div className="mobile-shell">
-      {/* Safe-area Top Bar (compresses gently in pure-reading state for extra text lines) */}
-      <header className={`mobile-topbar ${isPlay ? '' : 'on-paper'} ${isCompactTopbar ? 'is-compact' : ''}`}>
+      {/* Top HUD: transparent floating gradient on Play, crisp paper chrome on other pages */}
+      <header
+        className={`mobile-topbar ${isPlay && !historyExpanded ? 'is-floating' : 'on-paper'} ${isPlay && hideUi ? 'is-hidden-hud' : ''}`}
+      >
         <div className="mobile-scene-pill">
           <span className="mobile-scene-loc">
             {isPlay && snapshot ? snapshot.scene.location_label : '哀鸿 · 雪落无声'}
@@ -143,116 +120,122 @@ export function MobileShell({ session }: MobileShellProps) {
           </span>
         </div>
 
-        <AudioBar
-          manifest={manifest}
-          cues={session.cues}
-          trackId={snapshot?.active_stage.bgm_asset_id ?? 'bgm_default'}
-          trackTitle={snapshot?.active_stage.bgm_title ?? '静雪'}
-          sceneLocation={snapshot?.scene.location_label ?? null}
-          playing={session.audioPlaying}
-          muted={prefs.audioMuted}
-          volume={prefs.audioVolume}
-          onTogglePlay={(tid, url) => void session.toggleAudioPlayback(tid, url)}
-          variant={isPlay ? 'dark' : 'default'}
-          compact={true}
-        />
+        <div className="mobile-topbar-actions">
+          {isPlay && !historyExpanded && (
+            <button
+              type="button"
+              className="mobile-hud-icon-btn"
+              onClick={() => setHideUi(true)}
+              aria-label="隐藏文字纯赏画面"
+              title="隐文赏画"
+            >
+              <IconEye size={18} />
+            </button>
+          )}
 
-        <button
-          type="button"
-          className="icon-btn"
-          style={{ width: 40, height: 40, color: 'inherit' }}
-          onClick={() => setDrawerOpen(true)}
-          aria-label="打开菜单"
-        >
-          <IconMenu size={20} />
-        </button>
+          <AudioBar
+            manifest={manifest}
+            cues={session.cues}
+            trackId={snapshot?.active_stage.bgm_asset_id ?? 'bgm_default'}
+            trackTitle={snapshot?.active_stage.bgm_title ?? '静雪'}
+            sceneLocation={snapshot?.scene.location_label ?? null}
+            playing={session.audioPlaying}
+            muted={prefs.audioMuted}
+            volume={prefs.audioVolume}
+            onTogglePlay={(tid, url) => void session.toggleAudioPlayback(tid, url)}
+            variant={isPlay && !historyExpanded ? 'dark' : 'default'}
+            compact={true}
+          />
+
+          <button
+            type="button"
+            className="mobile-hud-icon-btn"
+            onClick={() => setDrawerOpen(true)}
+            aria-label="打开菜单"
+          >
+            <IconMenu size={20} />
+          </button>
+        </div>
       </header>
 
-      {/* Play Screen kept mounted when snapshot exists so scroll position survives tab & gaze switches */}
+      {/* Play Screen kept mounted when snapshot exists so scroll position survives tab switches */}
       {snapshot && (
         <div
-          className={isPlay ? '' : 'is-hidden-pane'}
-          style={{ position: 'absolute', inset: 0, pointerEvents: isPlay ? 'auto' : 'none' }}
+          className={isPlay ? 'mobile-play-root' : 'is-hidden-pane'}
+          style={{ pointerEvents: isPlay ? 'auto' : 'none' }}
         >
+          {/* Full-bleed permanent theatrical stage — tap upper character space to toggle clean art view */}
           <div className="mobile-stage-backdrop">
             <CharacterStage
               manifest={manifest}
               stage={snapshot.active_stage}
               scene={snapshot.scene}
               routeKey={routeKey}
-              mode={sheetState === 'gaze' ? 'mobile-gaze' : 'mobile-balanced'}
+              mode="mobile-immersive"
               reducedMotion={prefs.reducedMotion || !isPlay}
-              latestLine={latestLine}
-              onStageClick={() =>
-                setSheetState((prev) => (prev === 'gaze' ? 'balanced' : 'gaze'))
-              }
+              onStageClick={() => {
+                if (hideUi) {
+                  setHideUi(false);
+                } else if (!historyExpanded) {
+                  setHideUi(true);
+                }
+              }}
             />
           </div>
 
-          <section
-            className={`mobile-scroll-sheet state-${sheetState} ${isDraggingSheet ? 'is-dragging' : ''}`}
-            style={
-              isDraggingSheet && dragOffsetY !== 0
-                ? { transform: `translateY(${dragOffsetY}px)` }
-                : undefined
-            }
-            aria-label="书卷阅读区"
-          >
-            <div
-              className="mobile-sheet-header"
-              onTouchStart={handleSheetTouchStart}
-              onTouchMove={handleSheetTouchMove}
-              onTouchEnd={handleSheetTouchEnd}
-              onTouchCancel={() => {
-                setIsDraggingSheet(false);
-                setDragOffsetY(0);
-                touchStartYRef.current = null;
-              }}
+          {/* Discreet floating restore cue when UI is hidden for unobstructed art viewing */}
+          {hideUi && (
+            <button
+              type="button"
+              className="mobile-restore-ui-pill"
+              onClick={() => setHideUi(false)}
+              aria-label="恢复文字与操作栏"
             >
-              <button
-                type="button"
-                className="mobile-sheet-grabber-btn"
-                onClick={() =>
-                  setSheetState((prev) =>
-                    prev === 'balanced' ? 'reading' : prev === 'reading' ? 'gaze' : 'balanced'
-                  )
-                }
-                aria-label="切换阅读高度"
-              >
-                <span className="mobile-grabber-bar" />
-              </button>
+              <IconEyeOff size={14} />
+              <span>轻触恢复正文</span>
+            </button>
+          )}
 
-              <div className="mobile-sheet-controls">
+          {/* Lower Feathered Translucent Text Flow (default) OR Full-Height Xuan-Paper History Sheet */}
+          <section
+            className={`mobile-immersive-dock ${historyExpanded ? 'is-expanded-history' : 'is-overlay'} ${hideUi ? 'is-hidden-ui' : ''}`}
+            aria-label={historyExpanded ? '全屏长文回看' : '剧情阅读流'}
+          >
+            {historyExpanded ? (
+              <div className="mobile-history-bar">
+                <span className="mobile-history-bar-title">
+                  {snapshot.scene.location_label} · 长文回看
+                </span>
                 <button
                   type="button"
-                  className={`mobile-sheet-mode-btn ${sheetState === 'gaze' ? 'is-active' : ''}`}
-                  onClick={() => setSheetState('gaze')}
+                  className="mobile-history-close-btn"
+                  onClick={() => setHistoryExpanded(false)}
                 >
-                  赏画
-                </button>
-                <button
-                  type="button"
-                  className={`mobile-sheet-mode-btn ${sheetState === 'balanced' ? 'is-active' : ''}`}
-                  onClick={() => setSheetState('balanced')}
-                >
-                  图文
-                </button>
-                <button
-                  type="button"
-                  className={`mobile-sheet-mode-btn ${sheetState === 'reading' ? 'is-active' : ''}`}
-                  onClick={() => setSheetState('reading')}
-                >
-                  纯读
+                  <IconChevronDown size={15} />
+                  <span>返回戏台</span>
                 </button>
               </div>
-            </div>
+            ) : (
+              <div className="mobile-veil-head">
+                <button
+                  type="button"
+                  className="mobile-veil-expand-btn"
+                  onClick={() => setHistoryExpanded(true)}
+                  aria-label="展开全屏长文回看"
+                  title="展卷回看"
+                >
+                  <IconExpand size={13} />
+                  <span>展卷</span>
+                </button>
+              </div>
+            )}
 
-            <div className={`workspace-pane ${sheetState === 'gaze' ? 'is-hidden-pane' : ''}`}>
+            <div className="mobile-reader-slot">
               <NovelReader
                 snapshot={snapshot}
                 blocks={blocks}
                 busy={busy}
-                isVisible={isPlay && sheetState !== 'gaze'}
+                isVisible={isPlay && !hideUi}
                 isGenerating={session.isGenerating}
                 pendingUserInput={session.pendingUserInput}
                 onConfirmIntro={() => void session.dispatchCommand('confirm_intro')}
@@ -279,37 +262,32 @@ export function MobileShell({ session }: MobileShellProps) {
                 onReviseTurn={(tid, text) => session.reviseExpression(tid, text)}
                 onEditFactTurn={(tid, text) => session.editFact(tid, text)}
                 onReadingBlockChange={(bid) => session.saveReadingPosition(bid)}
-                onUserScrollDirection={(scrollingUp) => {
-                  if (scrollingUp && sheetState === 'balanced') {
-                    setSheetState('reading');
-                  }
-                }}
-              />
-
-              <PlayComposer
-                snapshot={snapshot}
-                draft={session.draft}
-                composerMode={session.composerMode}
-                busy={busy}
-                errorBanner={session.errorBanner}
-                focusSeq={session.composerFocusSeq}
-                onDraftChange={session.updateDraft}
-                onModeChange={session.setComposerMode}
-                onSend={() => void session.sendInput()}
-                onQuickAction={(text) => void session.sendQuickAction(text)}
-                onContinue={() => void session.dispatchCommand('continue_narration')}
-                onFastForward={(minutes) => void session.fastForward(minutes)}
-                onRegenerate={() => void session.dispatchCommand('regenerate_latest')}
-                onStop={() => void session.dispatchCommand('stop_generation')}
-                onSyncConflict={() => void session.syncAfterConflict()}
-                onRetryOperation={() => void session.retryFailedCommand()}
-                onOpenModelSettings={() => setSection('settings')}
-                onDismissError={() => session.setErrorBanner(null)}
-                onInputFocus={() => setSheetState('reading')}
-                compactReading={sheetState === 'reading'}
-                showQuickPrompts={prefs.developerMode}
               />
             </div>
+
+            <MobilePlayBar
+              snapshot={snapshot}
+              draft={session.draft}
+              composerMode={session.composerMode}
+              busy={busy}
+              errorBanner={session.errorBanner}
+              focusSeq={session.composerFocusSeq}
+              variant={historyExpanded ? 'paper' : 'overlay'}
+              onDraftChange={session.updateDraft}
+              onModeChange={session.setComposerMode}
+              onSend={() => void session.sendInput()}
+              onQuickAction={(text) => void session.sendQuickAction(text)}
+              onContinue={() => void session.dispatchCommand('continue_narration')}
+              onFastForward={(minutes) => void session.fastForward(minutes)}
+              onRegenerate={() => void session.dispatchCommand('regenerate_latest')}
+              onStop={() => void session.dispatchCommand('stop_generation')}
+              onOpenStatus={() => setStatusOpen(true)}
+              onSyncConflict={() => void session.syncAfterConflict()}
+              onRetryOperation={() => void session.retryFailedCommand()}
+              onOpenModelSettings={() => setSection('settings')}
+              onDismissError={() => session.setErrorBanner(null)}
+              showQuickPrompts={prefs.developerMode}
+            />
           </section>
         </div>
       )}

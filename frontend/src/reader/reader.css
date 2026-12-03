@@ -618,12 +618,11 @@
 
 @media (hover: none) {
   .turn-micro-bar {
-    opacity: 0.42;
-    margin-top: 2px;
+    display: none;
+    margin-top: 4px;
   }
-  .story-block-wrap:active .turn-micro-bar,
-  .story-block-wrap:focus-within .turn-micro-bar,
   .story-block-wrap.is-actions-pinned .turn-micro-bar {
+    display: flex;
     opacity: 1;
   }
 }

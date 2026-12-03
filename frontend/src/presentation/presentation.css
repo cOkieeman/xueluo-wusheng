@@ -201,24 +201,31 @@
   object-position: bottom center;
 }
 
-.stage-root.mode-mobile-balanced .stage-sprite-img {
-  top: 52px;
-  bottom: auto;
-  height: clamp(410px, 62dvh, 540px);
+.stage-root.mode-mobile-immersive .stage-sprite-img {
+  top: 50px;
+  bottom: 0;
+  height: calc(100% - 50px);
   width: auto;
-  max-width: 90vw;
+  max-width: 96vw;
   object-fit: contain;
   object-position: top center;
 }
 
-.stage-root.mode-mobile-gaze .stage-sprite-img {
-  top: auto;
-  bottom: 58px;
-  height: calc(100% - 116px);
-  width: auto;
-  max-width: 94vw;
-  object-fit: contain;
-  object-position: bottom center;
+.stage-sprite-img.is-expression-shift {
+  animation: expressionSettle 260ms var(--ease-mac);
+}
+
+@keyframes expressionSettle {
+  0% {
+    transform: translateX(-50%) translateY(3px) scale(0.992);
+  }
+  100% {
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+:root[data-reduced-motion='true'] .stage-sprite-img.is-expression-shift {
+  animation: none;
 }
 
 /* Quiet architectural caption bar at bottom of desktop stage */

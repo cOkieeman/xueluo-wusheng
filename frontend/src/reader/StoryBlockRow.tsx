@@ -47,6 +47,7 @@ export const StoryBlockRow = memo(function StoryBlockRow({
   const [confirmBacktrack, setConfirmBacktrack] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editDraft, setEditDraft] = useState('');
+  const [touchSelected, setTouchSelected] = useState(false);
 
   const handleCopy = () => {
     if (!turnAction) return;
@@ -159,7 +160,15 @@ export const StoryBlockRow = memo(function StoryBlockRow({
   return (
     <div
       data-block-id={block.block_id}
-      className={`story-block-wrap ${isFresh ? 'is-fresh' : ''} ${editing || confirmBacktrack ? 'is-actions-pinned' : ''}`}
+      className={`story-block-wrap ${isFresh ? 'is-fresh' : ''} ${editing || confirmBacktrack || touchSelected ? 'is-actions-pinned' : ''}`}
+      onClick={(e) => {
+        if (!turnAction) return;
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('button, textarea, input, a')) return;
+        if (window.matchMedia('(hover: none)').matches) {
+          setTouchSelected((prev) => !prev);
+        }
+      }}
     >
       {renderContent()}
 

@@ -413,3 +413,31 @@ export function IconHistoryBack({ size = 15, ...props }: IconProps) {
     </svg>
   );
 }
+
+export function IconPlus({ size = 18, ...props }: IconProps) {
+  return (
+    <svg {...base(size)} {...props}>
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  );
+}
+
+export function IconEyeOff({ size = 18, ...props }: IconProps) {
+  return (
+    <svg {...base(size)} {...props}>
+      <path d="M3 3l18 18" />
+      <path d="M10.6 10.6a2.5 2.5 0 0 0 3.4 3.4" />
+      <path d="M9.4 5.2A10.7 10.7 0 0 1 12 5c6 0 9.5 7 9.5 7a16.4 16.4 0 0 1-3.1 4.1" />
+      <path d="M6.4 6.4C4 8.2 2.5 12 2.5 12s3.5 7 9.5 7a10 10 0 0 0 3.7-.7" />
+    </svg>
+  );
+}
+
+export function IconExpand({ size = 16, ...props }: IconProps) {
+  return (
+    <svg {...base(size)} {...props}>
+      <path d="M15 4h5v5M9 20H4v-5" />
+      <path d="M20 4l-6.5 6.5M4 20l6.5-6.5" />
+    </svg>
+  );
+}

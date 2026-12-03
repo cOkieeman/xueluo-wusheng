@@ -16,9 +16,8 @@ interface CharacterStageProps {
   stage: ActiveStageState;
   scene: SceneMeta;
   routeKey?: string;
-  mode: 'desktop' | 'mobile-balanced' | 'mobile-gaze';
+  mode: 'desktop' | 'mobile-immersive';
   reducedMotion?: boolean;
-  latestLine?: { speaker?: string; text: string } | null;
   demoPreviewSpriteId?: string | null;
   onDemoPreviewSprite?: (assetId: string) => void;
   showExpressionPreviewStrip?: boolean;
@@ -79,15 +78,6 @@ function getTimeMood(timeOfDay: string): TimeMood {
   return 'day';
 }
 
-function formatGazeText(line: { speaker?: string; text: string }): string {
-  const trimmed = line.text.trim();
-  if (!trimmed) return '';
-  if (line.speaker && !/^[「『“"（(]/.test(trimmed)) {
-    return `「${trimmed}」`;
-  }
-  return trimmed;
-}
-
 /**
  * Theatrical Character & Background Stage.
  * Defensively enforces R14/R15 visibility rules:
@@ -100,7 +90,6 @@ export function CharacterStage({
   routeKey = '',
   mode,
   reducedMotion = false,
-  latestLine,
   demoPreviewSpriteId,
   onDemoPreviewSprite,
   showExpressionPreviewStrip = false,
@@ -170,9 +159,10 @@ export function CharacterStage({
     : null;
   const spriteAsset = getCachedAsset(manifest, effectiveSpriteId);
 
-  // Zero-jitter pre-decoded double-buffered sprite crossfade
+  // Zero-jitter pre-decoded double-buffered sprite crossfade + subtle expression-shift alive cue
   const [shownUrl, setShownUrl] = useState<string | null>(spriteAsset?.url ?? null);
   const [prevUrl, setPrevUrl] = useState<string | null>(null);
+  const [expressionShiftTick, setExpressionShiftTick] = useState(0);
   const shownSpriteUrlRef = useRef<string | null>(spriteAsset?.url ?? null);
 
   useEffect(() => {
@@ -183,11 +173,15 @@ export function CharacterStage({
 
     const commit = () => {
       if (cancelled) return;
+      const hadPrevSprite = Boolean(shownSpriteUrlRef.current);
       setShownUrl((current) => {
         setPrevUrl(current);
         return nextUrl;
       });
       shownSpriteUrlRef.current = nextUrl;
+      if (hadPrevSprite && nextUrl) {
+        setExpressionShiftTick((n) => n + 1);
+      }
       clearTimer = window.setTimeout(() => setPrevUrl(null), 240);
     };
 
@@ -303,9 +297,10 @@ export function CharacterStage({
           )}
           {shownUrl && (
             <img
+              key={expressionShiftTick > 0 ? `exp_${expressionShiftTick}` : 'exp_init'}
               src={shownUrl}
               alt={stage.character_display_name ?? '林翩翩'}
-              className="stage-sprite-img"
+              className={`stage-sprite-img ${expressionShiftTick > 0 ? 'is-expression-shift' : ''}`}
               style={{ opacity: 1 }}
               draggable={false}
             />
@@ -356,14 +351,6 @@ export function CharacterStage({
             ))}
           </div>
         )}
-
-      {/* Mobile full-stage gaze mode floating latest line (Meiju-inspired immersion) */}
-      {mode === 'mobile-gaze' && latestLine && (
-        <div className="stage-gaze-quote" onClick={(e) => e.stopPropagation()}>
-          {latestLine.speaker && <span className="stage-gaze-speaker">{latestLine.speaker}</span>}
-          <div className="stage-gaze-text">{formatGazeText(latestLine)}</div>
-        </div>
-      )}
 
       {/* Quiet scene footer on desktop stage */}
       {mode === 'desktop' && (

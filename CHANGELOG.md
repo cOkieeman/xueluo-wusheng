@@ -5,6 +5,29 @@
 
 ---
 
+## [2026-12-03 22:53–23:05] `v0.2.2` 安卓端交互彻底重构（方案 A：全屏立绘常驻 + 下半屏柔雾文字流 + 手游单行底栏）
+
+### 移动端原生互动重构（`MobileShell.tsx`、`MobilePlayBar.tsx`、`CharacterStage.tsx`、`StoryBlockRow.tsx`、`shell.css`、`play.css`、`presentation.css`、`reader.css`）
+- **彻底废除 PC 移植式「赏画 / 图文 / 纯读」三态抽屉与自动乱跳逻辑**：
+  - 全屏戏台底层永久在场（`mode-mobile-immersive`），林翩翩从头饰、面容到衣袖完整站在上方视域；差分表情变化时增加 260ms 极克制微动（`.is-expression-shift`），发话、收键盘或上滑回看**绝不再盖死或顶掉差分立绘**。
+  - 下半屏改用柔雾渐隐墨松青文字流（`.mobile-immersive-dock.is-overlay`，约占 `47dvh`，顶边 `mask-image` 自然羽化融入背景），自带高对比度暖白/古金文字体系（含深底下的判定成功绿章适配）。
+  - 顶栏改为无硬边透明渐变浮栏，新增一键「隐文赏画（眼睛图标）」与轻点上方空白处切换纯画面浏览（底部浮现极克制「轻触恢复正文」药丸）；右下/文字区顶角提供显式「展卷」按钮，按需打开全屏宣纸/墨卷长文回看，点「返回戏台」或按安卓系统返回键即刻回到戏台。
+- **手游级极简单行底栏（新增 `frontend/src/play/MobilePlayBar.tsx`）**：
+  - 平时只占单行 `[ + ] [ 输入框 ] [ 发送/停止 ]`，把 PC 一整排重型工具栏收进 `+` 展开面板（`场外发问 / 继续推进 / 推进时间 / 重生成 / 方知宥近况`），「近况」一键直达不再二层抽屉套娃。
+- **触屏段落纯净体验（`StoryBlockRow.tsx`、`reader.css`）**：
+  - 移动端平时隐藏段尾「复制 / 改写 / 回溯」微操作条，改为轻点段落按需呼出。
+
+### 实际验证与 `v0.2.2` 产物
+- **静态与设计检查**：`typecheck` 0 错、`check:public-boundary` 0 泄漏、`vite build` 通过、`impeccable detect --json src` 返回 `[]`。
+- **`360×780` 窄屏 Chromium 全流程实测**：0 控制台报错、0 网络失败请求、0 横向溢出；实测确认无旧三按钮、上滑阅读不顶立绘、发送消息切至 `char_pianpian_exp_10` 差分实时可见且永不被白板盖掉、`+` 面板 5 项与场外/近况全通、一键隐文与展卷回看往返顺滑、「小笺」页底显示 `v0.2.2`。
+- **双端 `v0.2.2` 正式出包**：
+  - Android 安装包：`frontend/release/雪落无声_0.2.2_Android_debug.apk`（22.19 MB，`aapt2` 确认 `versionCode='202' versionName='0.2.2'`，`apksigner verify` 通过）
+  - Windows 便携版：`frontend/release/雪落无声_0.2.2_绿色便携版.exe`（109.19 MB）
+  - 完整总包：`雪落无声_v0.2.2_完整发布与源码包.zip`（已清理旧 `0.2.1` 产物）
+  - GitHub 同步：推送至 `main` 并打标签 `v0.2.2`。
+
+---
+
 ## [2026-12-03 22:42–22:46] 版本号正式升至 `v0.2.1`（Android `versionCode 201`）与自动版本同步机制
 
 - **单一版本源收口**：

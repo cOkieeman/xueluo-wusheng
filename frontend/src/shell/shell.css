@@ -556,7 +556,7 @@
   background: var(--bg-paper);
 }
 
-/* === 3. Mobile APK Shell (Meiju full-stage presence × 3-state draggable Xuan-paper scroll) === */
+/* === 3. Mobile APK Shell (Scheme A: Full-Bleed Portrait Always On + Feathered Lower Text Veil) === */
 .mobile-shell {
   position: relative;
   width: 100%;
@@ -575,28 +575,62 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 50px;
-  padding: calc(7px + var(--safe-top)) 10px 7px 14px;
-  background: rgba(19, 32, 24, 0.78);
-  backdrop-filter: blur(18px);
-  border-bottom: 1px solid rgba(223, 196, 146, 0.18);
+  min-height: 48px;
+  padding: calc(6px + var(--safe-top)) 10px 6px 14px;
   color: var(--stage-ink-text);
-  transition: padding 220ms var(--ease-mac), min-height 220ms var(--ease-mac);
+  transition: opacity 220ms var(--ease-mac), transform 220ms var(--ease-mac);
 }
 
-.mobile-topbar.is-compact {
-  min-height: 42px;
-  padding: calc(4px + var(--safe-top)) 10px 4px 14px;
-}
-
-.mobile-topbar.is-compact .mobile-scene-sub {
-  display: none;
+.mobile-topbar.is-floating {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  background: linear-gradient(
+    to bottom,
+    rgba(13, 22, 17, 0.78) 0%,
+    rgba(13, 22, 17, 0.36) 72%,
+    rgba(13, 22, 17, 0) 100%
+  );
+  border-bottom: none;
 }
 
 .mobile-topbar.on-paper {
   background: var(--bg-chrome);
+  backdrop-filter: blur(18px);
   color: var(--ink-primary);
-  border-bottom-color: var(--hairline);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.mobile-topbar.is-hidden-hud {
+  opacity: 0;
+  transform: translateY(-8px);
+  pointer-events: none;
+}
+
+.mobile-topbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.mobile-hud-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  transition: background-color var(--dur-fast) var(--ease-mac);
+}
+
+.mobile-hud-icon-btn:active {
+  background: rgba(223, 196, 146, 0.16);
 }
 
 .mobile-scene-pill {
@@ -626,14 +660,40 @@
   text-overflow: ellipsis;
 }
 
+.mobile-play-root {
+  position: absolute;
+  inset: 0;
+}
+
 .mobile-stage-backdrop {
   position: absolute;
   inset: 0;
   z-index: 1;
 }
 
-/* 3-State Xuan-Paper Scroll Sheet over the full-bleed stage */
-.mobile-scroll-sheet {
+.mobile-restore-ui-pill {
+  position: absolute;
+  left: 50%;
+  bottom: calc(20px + var(--safe-bottom));
+  transform: translateX(-50%);
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(223, 196, 146, 0.34);
+  background: rgba(14, 24, 18, 0.68);
+  backdrop-filter: blur(14px);
+  color: var(--stage-ink-text);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  animation: fadeInSoft 220ms var(--ease-mac);
+}
+
+/* Lower Feathered Translucent Text Flow (default) OR Expanded Full-Screen History Sheet */
+.mobile-immersive-dock {
   position: absolute;
   left: 0;
   right: 0;
@@ -641,89 +701,147 @@
   z-index: 15;
   display: flex;
   flex-direction: column;
+  transition:
+    bottom 180ms var(--ease-mac),
+    opacity 220ms var(--ease-mac),
+    transform 220ms var(--ease-mac);
+}
+
+.mobile-immersive-dock.is-hidden-ui {
+  opacity: 0;
+  transform: translateY(14px);
+  pointer-events: none;
+}
+
+/* Default Scheme A Overlay: soft feathered ink-pine mist covering ONLY the bottom ~47% */
+.mobile-immersive-dock.is-overlay {
+  top: auto;
+  height: clamp(290px, 47dvh, 420px);
+  max-height: calc(100% - 56px - var(--keyboard-height));
+  background: linear-gradient(
+    to bottom,
+    rgba(13, 22, 17, 0) 0%,
+    rgba(13, 22, 17, 0.68) 14%,
+    rgba(13, 22, 17, 0.88) 36%,
+    rgba(12, 20, 16, 0.96) 100%
+  );
+  /* Inherit luminous dark-scroll tokens so ALL prose, slips & pickers stay >11:1 contrast */
+  --bg-paper: rgba(16, 27, 21, 0.84);
+  --bg-paper-subtle: rgba(20, 33, 26, 0.88);
+  --bg-surface: rgba(23, 37, 29, 0.88);
+  --bg-surface-hover: rgba(31, 49, 38, 0.92);
+  --bg-chrome: rgba(18, 30, 23, 0.90);
+  --ink-primary: #F2ECE2;
+  --ink-body: #E5DED3;
+  --ink-secondary: #B4C0B6;
+  --ink-tertiary: #8D9B90;
+  --brass: #DFC492;
+  --brass-soft: rgba(223, 196, 146, 0.16);
+  --brass-border: rgba(223, 196, 146, 0.36);
+  --cinnabar: #DE8562;
+  --cinnabar-soft: rgba(222, 133, 98, 0.18);
+  --cinnabar-border: rgba(222, 133, 98, 0.38);
+  --pine-accent: #DFC492;
+  --pine-accent-soft: rgba(223, 196, 146, 0.13);
+  --pine-accent-ink: #142119;
+  --hairline: rgba(235, 227, 212, 0.12);
+  --hairline-strong: rgba(235, 227, 212, 0.22);
+  color: var(--ink-primary);
+}
+
+.mobile-immersive-dock.is-overlay .mobile-reader-slot {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 18px, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 18px, #000 100%);
+}
+
+.mobile-immersive-dock.is-overlay .reader-viewport {
+  padding-top: 20px;
+  padding-bottom: 10px;
+}
+
+.mobile-immersive-dock.is-overlay .check-result-verdict.is-pass {
+  background: rgba(114, 198, 146, 0.2);
+  color: #8FD4A9;
+}
+
+.mobile-veil-head {
+  position: relative;
+  height: 22px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 0 12px;
+  pointer-events: none;
+}
+
+.mobile-veil-expand-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(223, 196, 146, 0.28);
+  background: rgba(16, 27, 21, 0.76);
+  backdrop-filter: blur(10px);
+  color: var(--stage-brass);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+/* Explicit Expanded History Book Mode: honors chosen Xuan-Paper or Night-Ink theme */
+.mobile-immersive-dock.is-expanded-history {
+  top: calc(48px + var(--safe-top));
+  height: auto;
   background: var(--bg-paper);
   color: var(--ink-primary);
-  border-top-left-radius: 18px;
-  border-top-right-radius: 18px;
-  border-top: 1px solid var(--brass-border);
-  box-shadow: 0 -10px 36px rgba(10, 18, 13, 0.34);
-  transition:
-    top 300ms var(--ease-mac),
-    bottom 180ms var(--ease-mac),
-    border-radius 240ms var(--ease-mac);
-  overflow: hidden;
+  border-top: 1px solid var(--hairline);
 }
 
-.mobile-scroll-sheet.is-dragging {
-  transition: none;
-}
-
-.mobile-scroll-sheet.state-balanced {
-  top: clamp(220px, 34dvh, 305px);
-}
-
-.mobile-scroll-sheet.state-reading {
-  top: calc(44px + var(--safe-top));
-  border-top-left-radius: 10px;
-  border-top-right-radius: 10px;
-}
-
-.mobile-scroll-sheet.state-gaze {
-  top: calc(100% - 52px - var(--safe-bottom));
-}
-
-.mobile-sheet-header {
+.mobile-history-bar {
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 5px 12px;
+  gap: 10px;
+  padding: 8px 14px;
   border-bottom: 1px solid var(--hairline);
-  background: var(--bg-paper);
-  touch-action: none;
+  background: var(--bg-surface);
 }
 
-.mobile-sheet-grabber-btn {
+.mobile-history-bar-title {
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mobile-history-close-btn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-width: 48px;
-  min-height: 36px;
-  padding: 0 6px;
-  border: none;
-  background: transparent;
-  color: var(--ink-secondary);
-  font-size: 12px;
-}
-
-.mobile-grabber-bar {
-  width: 32px;
-  height: 4px;
-  border-radius: 999px;
-  background: var(--hairline-strong);
-}
-
-.mobile-sheet-controls {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.mobile-sheet-mode-btn {
-  height: 32px;
+  gap: 4px;
+  height: 30px;
   padding: 0 11px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--hairline-strong);
-  background: transparent;
-  color: var(--ink-secondary);
+  border: 1px solid var(--brass-border);
+  background: var(--brass-soft);
+  color: var(--ink-primary);
   font-size: 12px;
   font-weight: 500;
+  flex-shrink: 0;
 }
 
-.mobile-sheet-mode-btn.is-active {
-  background: var(--pine-accent);
-  border-color: var(--pine-accent);
-  color: var(--pine-accent-ink);
+.mobile-reader-slot {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .mobile-page-host {
