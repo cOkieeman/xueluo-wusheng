@@ -1,7 +1,20 @@
 # 《哀鸿·雪落无声》项目改动与验收记录（CHANGELOG）
 
-> 本仓库当前未初始化 Git，本文档作为**主改动台账与验收记录**，用于后续维护、版本追踪与跨端出包核对。  
+> 本仓库已初始化 Git 并托管于公开仓库 `https://github.com/cOkieeman/xueluo-wusheng`（分支 `main`），本文档持续作为**主改动台账与验收记录**。  
 > 故事基线：`哀鸿·雪落无声_v19.0`（只读原稿）｜架构基线：`Local-First v0.2 / 契约 v0.3.0`
+
+---
+
+## [2026-12-03 18:10–18:14] Git 初始化与公开 GitHub 仓库首推
+
+- **仓库地址**：`https://github.com/cOkieeman/xueluo-wusheng`（Public，`main` 分支）
+- **新增与加固文件**：
+  - 新增项目根目录 [README.md](./README.md)（简介、架构、目录说明、PC/Android 本地构建指引与隐私说明）。
+  - 加固根目录 [.gitignore](./.gitignore)，全面排除 `.env.builtin.local`、`builtin-model.local.json`、`secrets*.json`、`.local-data/`、`*.sqlite*`、`node_modules/`、`dist*/`、`release/`、`android/`、`*.exe`、`*.apk`、`*.zip`。
+- **安全与卫生核验**：
+  - 全量扫描 241 个候选文件：0 密钥命中（含本机内置 Key 精确比对）、0 超 10 MB 大文件；首次提交 239 个文件（`6ddb004`）推送成功。
+- **已知未同步项**：
+  - 本地 `.github/workflows/build-android-apk.yml` 与 `release-dual-platform.yml` 因当前 `gh` 登录令牌未包含 `workflow` scope 未随首次提交推送，文件仍完整保留在本地磁盘（后续运行 `gh auth refresh -s workflow` 后即可直接 `git add .github/workflows && git commit && git push`）。
 
 ---
 
