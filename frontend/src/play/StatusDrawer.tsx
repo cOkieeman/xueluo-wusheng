@@ -47,27 +47,38 @@ export function StatusDrawer({ open, snapshot, onClose, onOpenArchive }: StatusD
       onClick={onClose}
     >
       <aside className="status-drawer-panel" onClick={(e) => e.stopPropagation()}>
-        <div className="status-drawer-head">
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-            <IconSeal size={15} />
-            <h2 className="status-drawer-title">方知宥 · 近况</h2>
+        <div className="status-drawer-crest">
+          <div className="status-drawer-crest-top">
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+              <span className="cinnabar-seal-mark" style={{ width: 26, height: 26, fontSize: 10 }}>
+                <span>名</span>
+                <span>帖</span>
+              </span>
+              <div>
+                <h2 className="status-drawer-title">方知宥</h2>
+                <span className="status-drawer-sub tabular">
+                  {snapshot.scene.lunar_date} · {snapshot.scene.time_of_day}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="status-drawer-close"
+              onClick={onClose}
+              aria-label="关闭近况"
+            >
+              <IconClose size={17} />
+            </button>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭近况">
-            <IconClose size={17} />
-          </button>
+          <div className="status-drawer-loc-line">
+            <IconSeal size={13} />
+            <span>身处：{snapshot.scene.location_label}</span>
+          </div>
         </div>
 
         <div className="status-drawer-body mac-scroll">
           <div className="status-info-card">
-            <span className="status-info-label">时地</span>
-            <strong className="status-info-value">{snapshot.scene.location_label}</strong>
-            <span className="status-info-sub tabular">
-              {snapshot.scene.lunar_date} · {snapshot.scene.time_of_day}
-            </span>
-          </div>
-
-          <div className="status-info-card">
-            <span className="status-info-label">本事</span>
+            <span className="status-info-label">安身本事</span>
             <strong className="status-info-value">
               {spec ? spec.label : '尚未定下'}
             </strong>
@@ -78,19 +89,25 @@ export function StatusDrawer({ open, snapshot, onClose, onOpenArchive }: StatusD
 
           <div className="status-info-grid">
             <div className="status-info-card">
-              <span className="status-info-label">当前路线</span>
+              <span className="status-info-label">当前脉络</span>
               <strong className="status-info-value">{snapshot.branch_label}</strong>
             </div>
             <div className="status-info-card">
-              <span className="status-info-label">已见画卷</span>
+              <span className="status-info-label">画卷收录</span>
               <strong className="status-info-value tabular">
                 {snapshot.seen_cg_asset_ids.length} / 7
               </strong>
+              <div className="status-cg-meter" aria-hidden="true">
+                <span
+                  className="status-cg-meter-fill"
+                  style={{ width: `${Math.min(100, Math.round((snapshot.seen_cg_asset_ids.length / 7) * 100))}%` }}
+                />
+              </div>
             </div>
           </div>
 
           <div className="status-info-card">
-            <span className="status-info-label">入京初始行囊</span>
+            <span className="status-info-label">入京随身行囊</span>
             <ul className="status-items-list">
               <li>《狮驼国》上半部手稿（贴身棉袍夹层）</li>
               <li>手抄禁书《扬州十日记》（分开收妥）</li>

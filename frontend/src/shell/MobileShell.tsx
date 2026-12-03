@@ -19,7 +19,8 @@ import {
   dismissKeyboard,
   isEditableElementFocused,
   subscribeAndroidBackButton,
-  subscribeKeyboardState
+  subscribeKeyboardState,
+  triggerHaptic
 } from '../platform/bridge';
 import { MobilePlayBar } from '../play/MobilePlayBar';
 import { StatusDrawer } from '../play/StatusDrawer';
@@ -52,6 +53,7 @@ export function MobileShell({ session }: MobileShellProps) {
   const [statusOpen, setStatusOpen] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const lastKbClosedAtRef = useRef(0);
+  const lastBackExitRef = useRef(0);
 
   // Track Android soft keyboard state + stable portrait viewport height.
   // Never double-lifts under Android adjustResize and never squashes the full-bleed portrait!
@@ -108,72 +110,126 @@ export function MobileShell({ session }: MobileShellProps) {
         setSection('title');
         return true;
       }
+      // Double-back-to-exit guard on Title screen so accidental edge-swipes never quit the game
+      const now = Date.now();
+      if (now - lastBackExitRef.current > 2000) {
+        lastBackExitRef.current = now;
+        session.showToast('再按一次退出「雪落无声」');
+        return true;
+      }
       return false;
     });
   }, [statusOpen, drawerOpen, hideUi, historyExpanded, section, session, setSection]);
 
   const isPlay = section === 'play' && Boolean(snapshot);
+  const isTitle = section === 'title';
   const routeKey = snapshot ? `${snapshot.campaign_id}:${snapshot.branch_id}` : '';
 
   const navigate = (next: NavSection) => {
+    triggerHaptic('light');
     setSection(next);
     setDrawerOpen(false);
   };
 
   return (
-    <div className="mobile-shell">
-      {/* Top HUD: transparent floating gradient on Play, crisp paper chrome on other pages */}
-      <header
-        className={`mobile-topbar ${isPlay && !historyExpanded ? 'is-floating' : 'on-paper'} ${isPlay && hideUi ? 'is-hidden-hud' : ''}`}
-      >
-        <div className="mobile-scene-pill">
-          <span className="mobile-scene-loc">
-            {isPlay && snapshot ? snapshot.scene.location_label : '哀鸿 · 雪落无声'}
-          </span>
-          <span className="mobile-scene-sub tabular">
-            {isPlay && snapshot
-              ? `${snapshot.scene.lunar_date} · ${snapshot.scene.time_of_day}`
-              : '顺治六年 · 早春北京'}
-          </span>
-        </div>
+    <div className={`mobile-shell ${isTitle ? 'is-title-mode' : ''}`}>
+      {/* Top HUD:
+          - On Title: discreet floating top-right Audio + Theme toggle over the full-bleed cover
+          - On Play: transparent gradient HUD with scene title + Eye + Audio + Menu
+          - On Archive / Settings: crisp paper/ink top bar */}
+      {isTitle ? (
+        <header className="mobile-topbar is-title-float">
+          <div className="mobile-topbar-actions">
+            <AudioBar
+              manifest={manifest}
+              cues={session.cues}
+              trackId={snapshot?.active_stage.bgm_asset_id ?? 'bgm_default'}
+              trackTitle={snapshot?.active_stage.bgm_title ?? '静雪'}
+              sceneLocation={snapshot?.scene.location_label ?? null}
+              playing={session.audioPlaying}
+              muted={prefs.audioMuted}
+              volume={prefs.audioVolume}
+              onTogglePlay={(tid, url) => void session.toggleAudioPlayback(tid, url)}
+              variant="dark"
+              compact={true}
+            />
+            <button
+              type="button"
+              className="mobile-hud-icon-btn is-glass"
+              onClick={() => {
+                triggerHaptic('light');
+                updatePrefs({ theme: prefs.theme === 'paper' ? 'ink' : 'paper' });
+              }}
+              aria-label={prefs.theme === 'paper' ? '切至寒夜墨卷' : '切至宣纸日卷'}
+              title={prefs.theme === 'paper' ? '切至寒夜墨卷' : '切至宣纸日卷'}
+            >
+              {prefs.theme === 'paper' ? <IconMoon size={16} /> : <IconSun size={16} />}
+            </button>
+          </div>
+        </header>
+      ) : (
+        <header
+          className={`mobile-topbar ${isPlay && !historyExpanded ? 'is-floating' : 'on-paper'} ${isPlay && hideUi ? 'is-hidden-hud' : ''}`}
+        >
+          <div className="mobile-scene-pill">
+            <span className="mobile-scene-loc">
+              {isPlay && snapshot
+                ? snapshot.scene.location_label
+                : section === 'archive'
+                  ? '旧卷 · 画卷与支线'
+                  : '小笺 · 偏好与模型'}
+            </span>
+            <span className="mobile-scene-sub tabular">
+              {isPlay && snapshot
+                ? `${snapshot.scene.lunar_date} · ${snapshot.scene.time_of_day}`
+                : '哀鸿 · 雪落无声'}
+            </span>
+          </div>
 
-        <div className="mobile-topbar-actions">
-          {isPlay && !historyExpanded && (
+          <div className="mobile-topbar-actions">
+            {isPlay && !historyExpanded && (
+              <button
+                type="button"
+                className="mobile-hud-icon-btn"
+                onClick={() => {
+                  triggerHaptic('light');
+                  setHideUi(true);
+                }}
+                aria-label="隐藏文字纯赏画面"
+                title="隐文赏画"
+              >
+                <IconEye size={18} />
+              </button>
+            )}
+
+            <AudioBar
+              manifest={manifest}
+              cues={session.cues}
+              trackId={snapshot?.active_stage.bgm_asset_id ?? 'bgm_default'}
+              trackTitle={snapshot?.active_stage.bgm_title ?? '静雪'}
+              sceneLocation={snapshot?.scene.location_label ?? null}
+              playing={session.audioPlaying}
+              muted={prefs.audioMuted}
+              volume={prefs.audioVolume}
+              onTogglePlay={(tid, url) => void session.toggleAudioPlayback(tid, url)}
+              variant={isPlay && !historyExpanded ? 'dark' : 'default'}
+              compact={true}
+            />
+
             <button
               type="button"
               className="mobile-hud-icon-btn"
-              onClick={() => setHideUi(true)}
-              aria-label="隐藏文字纯赏画面"
-              title="隐文赏画"
+              onClick={() => {
+                triggerHaptic('light');
+                setDrawerOpen(true);
+              }}
+              aria-label="打开菜单"
             >
-              <IconEye size={18} />
+              <IconMenu size={20} />
             </button>
-          )}
-
-          <AudioBar
-            manifest={manifest}
-            cues={session.cues}
-            trackId={snapshot?.active_stage.bgm_asset_id ?? 'bgm_default'}
-            trackTitle={snapshot?.active_stage.bgm_title ?? '静雪'}
-            sceneLocation={snapshot?.scene.location_label ?? null}
-            playing={session.audioPlaying}
-            muted={prefs.audioMuted}
-            volume={prefs.audioVolume}
-            onTogglePlay={(tid, url) => void session.toggleAudioPlayback(tid, url)}
-            variant={isPlay && !historyExpanded ? 'dark' : 'default'}
-            compact={true}
-          />
-
-          <button
-            type="button"
-            className="mobile-hud-icon-btn"
-            onClick={() => setDrawerOpen(true)}
-            aria-label="打开菜单"
-          >
-            <IconMenu size={20} />
-          </button>
-        </div>
-      </header>
+          </div>
+        </header>
+      )}
 
       {/* Play Screen kept mounted when snapshot exists so scroll position survives tab switches */}
       {snapshot && (
@@ -316,7 +372,7 @@ export function MobileShell({ session }: MobileShellProps) {
         </div>
       )}
 
-      <div className={`mobile-page-host ${isPlay ? 'is-hidden-pane' : ''}`}>
+      <div className={`mobile-page-host ${isPlay ? 'is-hidden-pane' : ''} ${isTitle ? 'is-cover-host' : ''}`}>
         <div className={`workspace-pane ${section === 'title' ? '' : 'is-hidden-pane'}`}>
           <TitleView session={session} active={section === 'title'} />
         </div>
@@ -327,6 +383,51 @@ export function MobileShell({ session }: MobileShellProps) {
           <SettingsView session={session} active={section === 'settings'} />
         </div>
       </div>
+
+      {/* Native Thumb-Zone Bottom Navigation Bar (hidden during Play immersion & soft keyboard) */}
+      {!isPlay && !keyboardOpen && (
+        <nav
+          className={`mobile-bottom-nav ${isTitle ? 'is-on-cover' : 'is-on-paper'}`}
+          aria-label="底部主导航"
+        >
+          <button
+            type="button"
+            className={`mobile-tab-btn ${section === 'title' ? 'is-active' : ''}`}
+            onClick={() => navigate('title')}
+            aria-current={section === 'title' ? 'page' : undefined}
+          >
+            <IconScroll size={18} />
+            <span>卷首</span>
+          </button>
+          <button
+            type="button"
+            className="mobile-tab-btn"
+            disabled={!snapshot}
+            onClick={() => navigate('play')}
+          >
+            <IconBookOpen size={18} />
+            <span>行记</span>
+          </button>
+          <button
+            type="button"
+            className={`mobile-tab-btn ${section === 'archive' ? 'is-active' : ''}`}
+            onClick={() => navigate('archive')}
+            aria-current={section === 'archive' ? 'page' : undefined}
+          >
+            <IconArchive size={18} />
+            <span>旧卷</span>
+          </button>
+          <button
+            type="button"
+            className={`mobile-tab-btn ${section === 'settings' ? 'is-active' : ''}`}
+            onClick={() => navigate('settings')}
+            aria-current={section === 'settings' ? 'page' : undefined}
+          >
+            <IconSliders size={18} />
+            <span>小笺</span>
+          </button>
+        </nav>
+      )}
 
       {/* Slide-over Mobile Drawer */}
       {drawerOpen && (

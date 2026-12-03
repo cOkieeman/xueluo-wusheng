@@ -263,42 +263,124 @@
 .check-result-banner {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 12px 14px;
+  gap: 10px 12px;
+  padding: 11px 14px;
   border-radius: var(--radius-control);
   background: var(--bg-paper);
+  border: 1px solid var(--hairline);
+}
+
+.check-result-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.check-die-medallion {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  border: 1.5px solid var(--brass-border);
+  background: linear-gradient(155deg, var(--brass-soft), var(--bg-surface));
+  color: var(--ink-primary);
+  font-family: var(--font-serif);
+  font-size: 16.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  transition: transform 160ms var(--ease-mac), border-color 180ms var(--ease-mac);
+}
+
+.check-die-medallion.is-rolling {
+  border-color: var(--brass);
+  animation: dieTumble 190ms ease-in-out infinite alternate;
+}
+
+.check-die-medallion.is-pass {
+  border-color: rgba(46, 122, 78, 0.56);
+  color: #215C3A;
+}
+
+:root[data-theme='ink'] .check-die-medallion.is-pass,
+.mobile-immersive-dock.is-overlay .check-die-medallion.is-pass {
+  border-color: rgba(143, 212, 169, 0.52);
+  color: #8FD4A9;
+}
+
+.check-die-medallion.is-fail {
+  border-color: var(--cinnabar-border);
+  color: var(--cinnabar);
+}
+
+@keyframes dieTumble {
+  0% {
+    transform: translateY(-1.5px) rotate(-6deg) scale(1.04);
+  }
+  100% {
+    transform: translateY(1.5px) rotate(6deg) scale(0.97);
+  }
+}
+
+.check-result-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .check-result-math {
-  font-size: 16px;
+  font-size: 14.5px;
   font-weight: 600;
   color: var(--ink-primary);
+  line-height: 1.3;
+}
+
+.check-result-sub {
+  font-size: 11.5px;
+  color: var(--ink-secondary);
 }
 
 .check-result-verdict {
-  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 4px;
+  font-family: var(--font-serif);
+  font-size: 13.5px;
   font-weight: 600;
-  padding: 3px 10px;
-  border-radius: var(--radius-pill);
+  letter-spacing: 0.08em;
+  border: 1.5px solid currentColor;
 }
 
 .check-result-verdict.is-stamped {
-  animation: sealStamp 260ms var(--ease-mac);
+  animation: sealStamp 290ms var(--ease-mac);
 }
 
 @keyframes sealStamp {
   0% {
     opacity: 0;
-    transform: scale(1.22);
+    transform: scale(1.36) rotate(-7deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(0.96) rotate(1deg);
   }
   100% {
     opacity: 1;
-    transform: scale(1);
+    transform: scale(1) rotate(0deg);
   }
 }
 
+:root[data-reduced-motion='true'] .check-die-medallion.is-rolling,
 :root[data-reduced-motion='true'] .check-result-verdict.is-stamped {
   animation: none;
 }
@@ -582,21 +664,32 @@
 }
 
 .story-block-wrap.is-fresh {
-  animation: inkReveal 260ms var(--ease-mac);
+  animation: inkReveal 420ms var(--ease-mac);
+}
+
+.story-block-wrap.is-fresh .story-narration:nth-child(2) {
+  animation: inkReveal 460ms var(--ease-mac) 90ms both;
+}
+
+.story-block-wrap.is-fresh .story-narration:nth-child(n + 3) {
+  animation: inkReveal 460ms var(--ease-mac) 170ms both;
 }
 
 @keyframes inkReveal {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(6px);
+    filter: blur(1.4px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
+    filter: blur(0);
   }
 }
 
-:root[data-reduced-motion='true'] .story-block-wrap.is-fresh {
+:root[data-reduced-motion='true'] .story-block-wrap.is-fresh,
+:root[data-reduced-motion='true'] .story-block-wrap.is-fresh .story-narration {
   animation: none;
 }
 

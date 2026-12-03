@@ -1,7 +1,7 @@
 {
   "name": "xueluo-frontend",
   "private": true,
-  "version": "0.2.3",
+  "version": "0.3.0",
   "type": "module",
   "main": "electron/main.mjs",
   "scripts": {
@@ -26,6 +26,7 @@
     "@capacitor/app": "^6.0.3",
     "@capacitor/cli": "^6.2.4",
     "@capacitor/core": "^6.2.0",
+    "@capacitor/haptics": "^6.0.3",
     "@capacitor/keyboard": "^6.0.4",
     "@capacitor/preferences": "^6.0.4",
     "@capacitor/status-bar": "^6.0.3",

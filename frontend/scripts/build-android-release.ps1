@@ -42,7 +42,7 @@ if (-not (Test-Path (Join-Path $frontendDir 'node_modules'))) {
 
 if (-not (Test-Path (Join-Path $frontendDir 'node_modules\@capacitor\android'))) {
   Write-Host '[2/7] 安装 Capacitor 6 Android 原生插件...' -ForegroundColor Yellow
-  npm.cmd install @capacitor/cli@6 @capacitor/android@6 @capacitor/app@6 @capacitor/keyboard@6 @capacitor/status-bar@6 @capacitor/preferences@6 @capacitor-community/sqlite@6
+  npm.cmd install @capacitor/cli@6 @capacitor/android@6 @capacitor/app@6 @capacitor/haptics@6 @capacitor/keyboard@6 @capacitor/status-bar@6 @capacitor/preferences@6 @capacitor-community/sqlite@6
 }
 
 Write-Host '[3/7] 类型检查、边界扫描与 Web 构建...' -ForegroundColor Yellow
@@ -71,6 +71,7 @@ if ((Test-Path $mainActivityTemplate) -and (Test-Path (Split-Path $mainActivityD
 }
 if (Get-Command python -ErrorAction SilentlyContinue) {
   python .\scripts\stage-android-icons.py
+  python .\scripts\stage-android-splash.py
 } else {
   $iconPng = Join-Path $frontendDir 'electron\icon.png'
   if (Test-Path $iconPng) {

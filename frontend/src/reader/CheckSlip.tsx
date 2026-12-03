@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PendingDecision } from '../contracts/public';
 import { IconDice } from '../design/icons';
+import { triggerHaptic } from '../platform/bridge';
 import { audioEngine } from '../presentation/audioEngine';
 import './reader.css';
 
@@ -53,18 +54,20 @@ export function CheckSlip({
       setRollingAnim(true);
       setVerdictStamped(false);
       audioEngine.playUiSfx('dice');
+      triggerHaptic('medium');
       let ticks = 0;
       const interval = window.setInterval(() => {
         ticks += 1;
         setDisplayRoll(1 + Math.floor(Math.random() * 20));
-        if (ticks >= 7) {
+        if (ticks >= 8) {
           window.clearInterval(interval);
           setDisplayRoll(nextRaw);
           setRollingAnim(false);
           setVerdictStamped(true);
           audioEngine.playUiSfx(decision.succeeded ? 'pass' : 'fail');
+          triggerHaptic(decision.succeeded ? 'success' : 'warning');
         }
-      }, 65);
+      }, 62);
       return () => window.clearInterval(interval);
     }
     prevRawRef.current = nextRaw;
@@ -124,22 +127,34 @@ export function CheckSlip({
       {isResolved && decision.raw_roll !== null && decision.total !== null && (
         <>
           <div className={`check-result-banner ${rollingAnim ? 'is-rolling' : ''}`}>
-            <span className="check-result-math tabular">
-              {rollingAnim ? (
-                <>掷骰中 {displayRoll ?? decision.raw_roll}…</>
-              ) : (
-                <>
-                  掷得 {displayRoll ?? decision.raw_roll}
-                  {decision.bonus > 0 ? ` + ${decision.bonus}` : ''} = {decision.total}（难度{' '}
-                  {decision.difficulty_dc}）
-                </>
-              )}
-            </span>
+            <div className="check-result-left">
+              <span
+                className={`check-die-medallion tabular ${rollingAnim ? 'is-rolling' : ''} ${
+                  !rollingAnim && verdictStamped ? (decision.succeeded ? 'is-pass' : 'is-fail') : ''
+                }`}
+                aria-hidden="true"
+              >
+                {displayRoll ?? decision.raw_roll}
+              </span>
+              <div className="check-result-detail">
+                <span className="check-result-math tabular">
+                  {rollingAnim ? (
+                    <>筹签落定中…</>
+                  ) : (
+                    <>
+                      掷得 {displayRoll ?? decision.raw_roll}
+                      {decision.bonus > 0 ? ` + ${decision.bonus}` : ''} = {decision.total}
+                    </>
+                  )}
+                </span>
+                <span className="check-result-sub tabular">难度 {decision.difficulty_dc}</span>
+              </div>
+            </div>
             {verdictStamped && (
               <span
                 className={`check-result-verdict is-stamped ${decision.succeeded ? 'is-pass' : 'is-fail'}`}
               >
-                {decision.succeeded ? '成功' : '未过'}
+                {decision.succeeded ? '成' : '未过'}
               </span>
             )}
           </div>

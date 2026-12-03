@@ -179,6 +179,7 @@ export function PlayComposer({
         ) : (
           snapshot.pending_question && (
             <div className="pending-question-bar" role="status">
+              <span className="pending-question-dot" aria-hidden="true" />
               <span>{snapshot.pending_question.asker_display_name}正在等你回答</span>
             </div>
           )

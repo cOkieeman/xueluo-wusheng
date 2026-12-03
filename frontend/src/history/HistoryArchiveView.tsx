@@ -7,7 +7,6 @@ import {
   IconDownload,
   IconEdit,
   IconEye,
-  IconGallery,
   IconSeal,
   IconSearch
 } from '../design/icons';
@@ -251,13 +250,80 @@ export function HistoryArchiveView({ session, active = true }: HistoryArchiveVie
         <div className="page-head">
           <div>
             <h1 className="page-title">旧卷</h1>
-            <p className="page-subtitle">当前分支：{snapshot.branch_label}</p>
+            <p className="page-subtitle">当前脉络：{snapshot.branch_label}</p>
           </div>
           <button type="button" className="btn btn-ghost" onClick={() => void handleDownloadNovel()}>
             <IconDownload size={15} />
             <span>导出小说</span>
           </button>
         </div>
+
+        {/* Curated Dark-Pine CG Exhibition Shelf — Featured at top to reward exploration (R17 zero-spoiler) */}
+        <section className="archive-gallery-showcase" aria-label="画卷图鉴">
+          <div className="archive-gallery-head">
+            <div className="archive-gallery-title-group">
+              <span className="cinnabar-seal-mark" style={{ width: 24, height: 24, fontSize: 9.5 }}>
+                <span>画</span>
+                <span>卷</span>
+              </span>
+              <div>
+                <h2 className="archive-gallery-heading">画卷图鉴</h2>
+                <p className="archive-gallery-sub">亲历关键瞬间后自动收录，点击可展卷细赏</p>
+              </div>
+            </div>
+            <div className="archive-gallery-progress">
+              <span className="archive-gallery-count tabular">
+                已启 <strong>{seenCgCount}</strong> / {TOTAL_CG_SLOTS} 卷
+              </span>
+              <div className="archive-gallery-meter" aria-hidden="true">
+                <span
+                  className="archive-gallery-meter-fill"
+                  style={{ width: `${Math.min(100, Math.round((seenCgCount / TOTAL_CG_SLOTS) * 100))}%` }}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="cg-gallery-grid">
+            {snapshot.seen_cg_asset_ids.map((assetId, idx) => {
+              const asset = getCachedAsset(manifest, assetId);
+              if (!asset) return null;
+              return (
+                <button
+                  key={assetId}
+                  type="button"
+                  className="cg-thumb-card"
+                  onClick={() => session.setGalleryCgAssetId(assetId)}
+                  aria-label={`放大第 ${idx + 1} 幅已收录画卷`}
+                >
+                  <span className="hui-corner hui-corner-tl" />
+                  <span className="hui-corner hui-corner-tr" />
+                  <span className="hui-corner hui-corner-bl" />
+                  <span className="hui-corner hui-corner-br" />
+                  <img
+                    src={asset.url}
+                    alt=""
+                    className="cg-thumb-img"
+                    style={{
+                      objectPosition: `${Math.round(asset.focal_x * 100)}% ${Math.round(asset.focal_y * 100)}%`
+                    }}
+                  />
+                </button>
+              );
+            })}
+
+            {Array.from({ length: lockedSlotCount }).map((_, idx) => (
+              <div
+                key={`unseen_slot_${idx}`}
+                className="cg-thumb-placeholder"
+                aria-hidden="true"
+              >
+                <IconSeal size={17} />
+                <span>待启之卷</span>
+              </div>
+            ))}
+          </div>
+        </section>
 
         <section className="mac-section">
           <h2 className="mac-section-title">
@@ -544,55 +610,6 @@ export function HistoryArchiveView({ session, active = true }: HistoryArchiveVie
           </section>
         )}
 
-        <section className="mac-section">
-          <div className="archive-section-bar">
-            <h2 className="mac-section-title">
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-                <IconGallery size={16} />
-                已见画卷
-              </span>
-            </h2>
-            <span className="archive-count-note tabular">
-              已收录 {seenCgCount} / {TOTAL_CG_SLOTS}
-            </span>
-          </div>
-
-          <div className="cg-gallery-grid">
-            {snapshot.seen_cg_asset_ids.map((assetId) => {
-              const asset = getCachedAsset(manifest, assetId);
-              if (!asset) return null;
-              return (
-                <button
-                  key={assetId}
-                  type="button"
-                  className="cg-thumb-card"
-                  onClick={() => session.setGalleryCgAssetId(assetId)}
-                  aria-label="放大画卷"
-                >
-                  <img
-                    src={asset.url}
-                    alt=""
-                    className="cg-thumb-img"
-                    style={{
-                      objectPosition: `${Math.round(asset.focal_x * 100)}% ${Math.round(asset.focal_y * 100)}%`
-                    }}
-                  />
-                </button>
-              );
-            })}
-
-            {Array.from({ length: lockedSlotCount }).map((_, idx) => (
-              <div
-                key={`unseen_slot_${idx}`}
-                className="cg-thumb-placeholder"
-                aria-hidden="true"
-              >
-                <IconSeal size={18} />
-                <span>未见画卷</span>
-              </div>
-            ))}
-          </div>
-        </section>
       </div>
     </div>
   );

@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { useEffect, useState } from 'react';
 import { CgCurtain } from './presentation/CgCurtain';
 import { useGameSession } from './session/useGameSession';
@@ -7,12 +8,21 @@ import { MobileShell } from './shell/MobileShell';
 const MOBILE_BREAKPOINT = 900;
 
 function useIsMobileViewport(): boolean {
-  const [isMobile, setIsMobile] = useState(() => window.innerWidth < MOBILE_BREAKPOINT);
+  const isNativeMobile =
+    Capacitor.isNativePlatform() &&
+    (Capacitor.getPlatform() === 'android' || Capacitor.getPlatform() === 'ios');
+  const [isMobile, setIsMobile] = useState(
+    () => isNativeMobile || window.innerWidth < MOBILE_BREAKPOINT
+  );
   useEffect(() => {
+    if (isNativeMobile) {
+      setIsMobile(true);
+      return;
+    }
     const onResize = () => setIsMobile(window.innerWidth < MOBILE_BREAKPOINT);
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
-  }, []);
+  }, [isNativeMobile]);
   return isMobile;
 }
 

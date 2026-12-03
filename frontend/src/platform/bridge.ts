@@ -20,8 +20,43 @@ interface CapacitorKeyboardPluginLike {
   hide?: () => Promise<void>;
 }
 
+interface CapacitorHapticsPluginLike {
+  impact(opts: { style: 'HEAVY' | 'MEDIUM' | 'LIGHT' }): Promise<void>;
+  notification(opts: { type: 'SUCCESS' | 'WARNING' | 'ERROR' }): Promise<void>;
+  selectionChanged(): Promise<void>;
+}
+
 let cachedAppPlugin: CapacitorAppPluginLike | null = null;
 let cachedKeyboardPlugin: CapacitorKeyboardPluginLike | null = null;
+let cachedHapticsPlugin: CapacitorHapticsPluginLike | null = null;
+
+function getHapticsPlugin(): CapacitorHapticsPluginLike | null {
+  if (!Capacitor.isPluginAvailable('Haptics')) return null;
+  if (!cachedHapticsPlugin) {
+    cachedHapticsPlugin = registerPlugin<CapacitorHapticsPluginLike>('Haptics');
+  }
+  return cachedHapticsPlugin;
+}
+
+export type HapticKind = 'light' | 'medium' | 'success' | 'warning';
+
+/**
+ * Triggers crisp native haptic feedback on Android/iOS (and silent no-op on Desktop/Web).
+ */
+export function triggerHaptic(kind: HapticKind = 'light'): void {
+  if (!Capacitor.isNativePlatform()) return;
+  const plugin = getHapticsPlugin();
+  if (!plugin) return;
+  if (kind === 'light') {
+    void plugin.impact({ style: 'LIGHT' }).catch(() => undefined);
+  } else if (kind === 'medium') {
+    void plugin.impact({ style: 'MEDIUM' }).catch(() => undefined);
+  } else if (kind === 'success') {
+    void plugin.notification({ type: 'SUCCESS' }).catch(() => undefined);
+  } else {
+    void plugin.notification({ type: 'WARNING' }).catch(() => undefined);
+  }
+}
 
 function getAppPlugin(): CapacitorAppPluginLike | null {
   if (!Capacitor.isPluginAvailable('App')) return null;

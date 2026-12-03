@@ -953,8 +953,8 @@ export function SettingsView({ session, active = true }: SettingsViewProps) {
           </div>
         </section>
 
-        {/* 4. Keyboard Shortcuts Reference (Desktop convenience, collapsed by default) */}
-        <details className="mac-section">
+        {/* 4. Keyboard Shortcuts Reference (Desktop-only convenience, hidden on mobile screens) */}
+        <details className="mac-section hide-on-mobile">
           <summary
             style={{
               cursor: 'pointer',
@@ -1098,7 +1098,7 @@ export function SettingsView({ session, active = true }: SettingsViewProps) {
             padding: '4px 0 8px'
           }}
         >
-          哀鸿 · 雪落无声 v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.2.1'} · 故事基线 v19.0
+          哀鸿 · 雪落无声 v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.3.0'} · 故事基线 v19.0
         </div>
       </div>
     </div>

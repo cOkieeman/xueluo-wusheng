@@ -12,7 +12,7 @@ import {
   IconUserNote
 } from '../design/icons';
 import { ConflictBanner } from './ConflictBanner';
-import { dismissKeyboard } from '../platform/bridge';
+import { dismissKeyboard, triggerHaptic } from '../platform/bridge';
 import './play.css';
 
 interface MobilePlayBarProps {
@@ -172,17 +172,11 @@ export function MobilePlayBar({
         onDismiss={onDismissError}
       />
 
-      {/* Contextual whisper line */}
-      {actionGateHint && !busy ? (
+      {/* Only show gate hints when action is blocked (pending-question uses sleek breathing brass dot inside pill) */}
+      {actionGateHint && !busy && (
         <div className="mobile-bar-notice is-gate" role="status">
           <span>{actionGateHint}</span>
         </div>
-      ) : (
-        snapshot.pending_question && (
-          <div className="mobile-bar-notice is-question" role="status">
-            <span>{snapshot.pending_question.asker_display_name}正在等你回答</span>
-          </div>
-        )
       )}
 
       {/* Optional developer quick prompts (only when Developer Mode enabled) */}
@@ -294,12 +288,17 @@ export function MobilePlayBar({
       )}
 
       {/* Sleek single-row mobile game dock */}
-      <div className={`mobile-bar-row ${composerMode === 'ooc' ? 'is-ooc' : ''} ${isInputBlocked ? 'is-gated' : ''}`}>
+      <div
+        className={`mobile-bar-row ${composerMode === 'ooc' ? 'is-ooc' : ''} ${
+          snapshot.pending_question && !isInputBlocked && composerMode === 'action' ? 'is-awaiting' : ''
+        } ${isInputBlocked ? 'is-gated' : ''}`}
+      >
         <button
           type="button"
           className={`mobile-bar-plus ${toolsOpen ? 'is-open' : ''}`}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
+            triggerHaptic('light');
             if (!toolsOpen) dismissKeyboard();
             setToolsOpen((v) => !v);
             setFfExpanded(false);
@@ -309,6 +308,14 @@ export function MobilePlayBar({
         >
           {toolsOpen ? <IconClose size={17} /> : <IconPlus size={18} />}
         </button>
+
+        {snapshot.pending_question && !isInputBlocked && composerMode === 'action' && (
+          <span
+            className="mobile-awaiting-dot"
+            title={`${snapshot.pending_question.asker_display_name}正在等你回答`}
+            aria-label={`${snapshot.pending_question.asker_display_name}正在等你回答`}
+          />
+        )}
 
         {composerMode === 'ooc' && (
           <button
@@ -363,6 +370,7 @@ export function MobilePlayBar({
             disabled={isInputBlocked || draft.trim().length === 0}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
+              triggerHaptic('light');
               onSend();
               dismissKeyboard();
             }}

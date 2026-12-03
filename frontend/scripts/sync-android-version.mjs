@@ -30,7 +30,7 @@ gradle = gradle.replace(/versionName\s+"[^"]+"/, `versionName "${versionName}"`)
 fs.writeFileSync(gradlePath, gradle, 'utf8');
 console.log(`[sync-android-version] Synced Android build.gradle -> versionName="${versionName}", versionCode=${versionCode}`);
 
-// Ensure AndroidManifest.xml keeps android:windowSoftInputMode="adjustResize" even after clean `cap add android`
+// Ensure AndroidManifest.xml keeps portrait lock & adjustResize even after clean `cap add android`
 const manifestPath = path.join(frontendRoot, 'android', 'app', 'src', 'main', 'AndroidManifest.xml');
 if (fs.existsSync(manifestPath)) {
   let manifest = fs.readFileSync(manifestPath, 'utf8');
@@ -42,6 +42,14 @@ if (fs.existsSync(manifestPath)) {
       '$1\n            android:windowSoftInputMode="adjustResize"$2'
     );
   }
+  if (manifest.includes('android:screenOrientation=')) {
+    manifest = manifest.replace(/android:screenOrientation="[^"]*"/, 'android:screenOrientation="portrait"');
+  } else {
+    manifest = manifest.replace(
+      /(android:name="\.MainActivity"[^>]*?)(\s*>)/,
+      '$1\n            android:screenOrientation="portrait"$2'
+    );
+  }
   fs.writeFileSync(manifestPath, manifest, 'utf8');
-  console.log('[sync-android-version] Verified AndroidManifest.xml -> windowSoftInputMode="adjustResize"');
+  console.log('[sync-android-version] Verified AndroidManifest.xml -> portrait + adjustResize');
 }

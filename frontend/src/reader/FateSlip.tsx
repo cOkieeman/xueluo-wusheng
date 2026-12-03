@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { PendingFate } from '../contracts/public';
 import { IconDice } from '../design/icons';
+import { triggerHaptic } from '../platform/bridge';
 import { audioEngine } from '../presentation/audioEngine';
 import './reader.css';
 
@@ -54,6 +55,7 @@ export function FateSlip({
   const handleGmRoll = () => {
     setRollError(null);
     audioEngine.playUiSfx('dice');
+    triggerHaptic('medium');
     onConfirmGmRoll?.();
   };
 
@@ -65,6 +67,7 @@ export function FateSlip({
     }
     setRollError(null);
     audioEngine.playUiSfx('dice');
+    triggerHaptic('medium');
     onSubmitPlayerRoll(num);
   };
 
@@ -80,9 +83,20 @@ export function FateSlip({
 
       {locked && (
         <div className="check-result-banner">
-          <span className="check-result-math tabular">
-            {rollingPreview !== null ? `掷骰中 ${rollingPreview}…` : '命运骰已落定，正在续写后文…'}
-          </span>
+          <div className="check-result-left">
+            <span
+              className={`check-die-medallion tabular ${rollingPreview !== null ? 'is-rolling' : 'is-pass'}`}
+              aria-hidden="true"
+            >
+              {rollingPreview !== null ? rollingPreview : '命'}
+            </span>
+            <div className="check-result-detail">
+              <span className="check-result-math tabular">
+                {rollingPreview !== null ? '命运筹签落定中…' : '命运骰已落定'}
+              </span>
+              <span className="check-result-sub">正在续写后文…</span>
+            </div>
+          </div>
           <span className="check-result-verdict is-stamped is-pass">已掷</span>
         </div>
       )}

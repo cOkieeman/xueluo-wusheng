@@ -5,6 +5,38 @@
 
 ---
 
+## [2026-12-03 23:50–00:32] `v0.3.0` 双端（PC + Android）商业级前端壳全面升级
+
+### 一、电影级全画幅封面与品牌开屏（`TitleView.tsx`、`stage-android-splash.py`、`styles.xml`、`shell.css`）
+- **彻底告别白屏蓝标开屏**：新增 `frontend/scripts/stage-android-splash.py`（已接入 `build-android-release.ps1`），批量生成 11 档分辨率的《哀鸿 · 雪落无声》墨松青品牌开屏图（油画氛围雾底 + 古铜四角框 + 朱砂篆印「哀鸿」+ 竖排宋体「雪落无声」），同时将 `AppTheme.NoActionBar` 窗口底色锁定为 `#132018`，冷启动零白屏。
+- **重做双端全画幅「卷首」**：
+  - **Android 手机端**：100% 满屏 `cg_01.webp` 油画主视觉 + 实时飘雪粒子，左上角悬浮经典竖排题牌（朱砂篆印「哀鸿」+ 竖排「雪落无声」+ 顺治六年小字）完整让出右侧眼神构图；底部鎏金主钮「续写旧卷 / 启卷入京」配「开始新局 / 择卷读档」，彻底取消首页网页表格；「择卷读档」通过 React Portal（`z-index: 95`）做成顶层上滑底抽屉，零底部导航遮挡。
+  - **PC 宽屏端**：一屏成画的电影级宽屏封面（左扫墨松青渐变 + `cg_01` 右侧留白眼神 + 飘雪 + 四角回纹细框），左栏下方内置极克制磨砂「近期手卷」快捷栏与「全部手卷 / 调试入口」弹窗。
+
+### 二、戏台生命力、仪式感检定与名帖近况（`presentation.css`、`CheckSlip.tsx`、`FateSlip.tsx`、`reader.css`、`MobilePlayBar.tsx`、`PlayComposer.tsx`、`StatusDrawer.tsx`）
+- **人物与正文活起来**：立绘增加 7.2s 极微幅呼吸律动（`spriteBreath`）与表情切换微光过渡（`reducedMotion` 完整遵循）；新回合正文采用柔和的逐段墨韵浮现动效（`inkReveal` 阶梯淡入）；PC 戏台新增古铜细内框。
+- **检定 / 命运骰仪式感升级**：结算条新增古铜筹签骰面徽章（`.check-die-medallion`，掷骰跳动旋转）+ 经典方框印章落印动效（「成 / 未过 / 已掷」），并联动 `@capacitor/haptics` 真机轻震动反馈。
+- **去除网页味杂讯**：手机端彻底隐藏粗硬灰色原生滚动条；砍掉冗余的棕色「正在等你回答」横幅，改为输入框内柔和呼吸的鎏金微点；PC 端同步精简为极克制鎏金微点行；「方知宥 · 近况」升级为墨松青题头 + 朱砂「名帖」印 + 画卷收录进度条的随身名帖风格。
+
+### 三、手机单手导航、策展式画卷图鉴与原生防护（`MobileShell.tsx`、`HistoryArchiveView.tsx`、`SettingsView.tsx`、`App.tsx`、`AppErrorBoundary.tsx`、`bridge.ts`、`sync-android-version.mjs`）
+- **单手大拇指底部导航**：非游玩页（卷首 / 旧卷 / 小笺）底部悬浮 4 键导航栏（卷首贴合墨松青毛玻璃、宣纸页贴合宣纸毛玻璃），进入戏台或弹出键盘自动隐去。
+- **策展式「画卷图鉴」**：置顶于「旧卷」首屏的墨松青展柜（已启 `x / 7` 卷古铜进度条 + 回纹封缄「待启之卷」+ 解锁后四角装裱框）；手机端改为单行横向吸附滑动展架，使画卷图鉴、故事分支与回溯节点首屏同显。
+- **原生细节封口**：
+  - 安装 `@capacitor/haptics@6`，接入掷骰、成败落印、切页、发信与开抽屉震动手感；
+  - `AndroidManifest.xml` 与 `sync-android-version.mjs` 永久锁定 `screenOrientation="portrait"` + `windowSoftInputMode="adjustResize"`，`App.tsx` 锁定原生安卓永不误切 PC 壳；
+  - 卷首新增「再按一次退出」2 秒防误触保护；移动端全局禁长按蓝柄选中并自动隐藏「桌面快捷键一览」；新增 `AppErrorBoundary.tsx` 全局崩溃自救页。
+
+### 四、双端全页面实拍验证与 `v0.3.0` 产物
+- **静态与设计检查**：`typecheck` 0 错、`check:public-boundary` 0 泄漏、`vite build` 通过、`impeccable detect --json src` 返回 `[]`。
+- **双端 12 张全态视觉验收（PC `1280×800` + Mobile `360×780 / 360×470` + Android 开屏）**：0 控制台报错、0 网络失败请求、0 横向溢出；实测确认卷首竖牌无角线冲突、择卷底抽屉 Portal 置顶零遮挡、软键盘弹起防压缩且 3 行对白贴底、手机旧卷单行横滑展架与分支同屏显示、手机小笺隐藏 PC 快捷键并显示 `v0.3.0`。
+- **双端 `v0.3.0` 正式出包**：
+  - Android 安装包：`frontend/release/雪落无声_0.3.0_Android_debug.apk`（`aapt2` 确认 `versionCode='300' versionName='0.3.0'`、`screenOrientation=portrait`、`windowSoftInputMode=adjustResize`，`apksigner verify` v1+v2 通过）
+  - Windows 便携版：`frontend/release/雪落无声_0.3.0_绿色便携版.exe`
+  - 完整总包：`雪落无声_v0.3.0_完整发布与源码包.zip`（已清理旧 `0.2.3` 产物）
+  - GitHub 同步：推送至 `main` 并打标签 `v0.3.0`。
+
+---
+
 ## [2026-12-03 23:08–23:25] `v0.2.3` 安卓软键盘全场景原生适配（防双倍顶起 / 防立绘压缩 / 防遮脸 / 全页防遮挡）
 
 ### 原生层修复（`MainActivity.template.java`、`AndroidManifest.xml`、`capacitor.config.ts`、`sync-android-version.mjs`、`index.html`）
