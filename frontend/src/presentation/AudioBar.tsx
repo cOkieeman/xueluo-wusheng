@@ -16,6 +16,7 @@ interface AudioBarProps {
   volume: number;
   onTogglePlay: (trackId: string | null, bgmUrl: string | null) => void;
   variant?: 'default' | 'dark';
+  compact?: boolean;
 }
 
 /**
@@ -34,7 +35,8 @@ export function AudioBar({
   muted,
   volume,
   onTogglePlay,
-  variant = 'default'
+  variant = 'default',
+  compact = false
 }: AudioBarProps) {
   const bgmUrl = trackId ? (getCachedAsset(manifest, trackId)?.url ?? null) : null;
 
@@ -86,16 +88,20 @@ export function AudioBar({
   return (
     <button
       type="button"
-      className={`audio-pill ${variant === 'dark' ? 'on-dark' : ''}`}
+      className={`audio-pill ${variant === 'dark' ? 'on-dark' : ''} ${compact ? 'is-compact' : ''}`}
       onClick={() => onTogglePlay(trackId, bgmUrl)}
       aria-pressed={active}
-      title={active ? '暂停环境配乐' : '开启环境配乐'}
+      title={active ? `暂停环境配乐（${label}）` : `开启环境配乐（${label}）`}
     >
       {active ? <IconMusic size={14} /> : <IconMute size={14} />}
       <span className={`audio-pill-dot ${active ? 'is-playing' : ''}`} />
-      <span>{active ? '听配乐' : '静音'}</span>
-      <span className="audio-pill-sep">|</span>
-      <span>{label}</span>
+      <span>{active ? '配乐' : '静音'}</span>
+      {!compact && (
+        <>
+          <span className="audio-pill-sep">|</span>
+          <span>{label}</span>
+        </>
+      )}
     </button>
   );
 }

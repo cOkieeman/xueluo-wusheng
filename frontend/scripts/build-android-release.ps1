@@ -60,9 +60,14 @@ if (-not (Test-Path (Join-Path $frontendDir 'android'))) {
   npx.cmd cap add android
 }
 
-Write-Host '[6/7] 同步 Capacitor 资源、应用图标与只读原稿...' -ForegroundColor Yellow
+Write-Host '[6/7] 同步 Capacitor 资源、应用图标、原生壳与只读原稿...' -ForegroundColor Yellow
 npx.cmd cap sync android
 node .\scripts\stage-android-story.mjs
+$mainActivityTemplate = Join-Path $frontendDir 'scripts\MainActivity.template.java'
+$mainActivityDst = Join-Path $frontendDir 'android\app\src\main\java\cn\xueluowusheng\client\MainActivity.java'
+if ((Test-Path $mainActivityTemplate) -and (Test-Path (Split-Path $mainActivityDst -Parent))) {
+  Copy-Item -LiteralPath $mainActivityTemplate -Destination $mainActivityDst -Force
+}
 if (Get-Command python -ErrorAction SilentlyContinue) {
   python .\scripts\stage-android-icons.py
 } else {

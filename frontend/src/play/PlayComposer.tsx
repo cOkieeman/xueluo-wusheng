@@ -97,12 +97,15 @@ export function PlayComposer({
     };
   }, [ffOpen]);
 
-  // Smooth auto-growing textarea up to 132px max-height
+  // Smooth auto-growing textarea (compact 36px baseline on mobile phones, 44px on desktop)
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
+    const isNarrow = window.innerWidth <= 720;
+    const minH = isNarrow ? 36 : 44;
+    const maxH = isNarrow ? 108 : 132;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(132, Math.max(44, el.scrollHeight))}px`;
+    el.style.height = `${Math.min(maxH, Math.max(minH, el.scrollHeight))}px`;
   }, [draft]);
 
   // Focus composer cleanly when caller restores previous input to draft

@@ -991,22 +991,6 @@
   white-space: nowrap;
 }
 
-@media (max-width: 720px) {
-  .shortcut-grid {
-    grid-template-columns: 1fr;
-  }
-  .shortcut-item:nth-child(odd) {
-    border-right: none;
-  }
-  .composer-tool-btn,
-  .composer-send-btn {
-    min-height: 36px;
-  }
-  .segmented-btn {
-    height: 32px;
-  }
-}
-
 .saved-profile-chip-btn {
   border: none;
   background: transparent;
@@ -1035,15 +1019,33 @@
 }
 
 @media (max-width: 720px) {
+  .shortcut-grid {
+    grid-template-columns: 1fr;
+  }
+  .shortcut-item:nth-child(odd) {
+    border-right: none;
+  }
   .composer-dock {
-    padding: 8px 14px calc(10px + var(--safe-bottom));
+    padding: 7px 12px calc(8px + var(--safe-bottom));
   }
-  .composer-box {
-    padding: 9px 10px 8px;
-  }
-  .composer-toolbar {
+  .composer-inner {
     gap: 6px;
   }
+  .composer-box {
+    padding: 7px 9px 7px;
+    gap: 6px;
+  }
+  .composer-textarea {
+    min-height: 36px;
+    max-height: 108px;
+    font-size: 14.5px;
+    line-height: 1.5;
+  }
+  .composer-toolbar {
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+  .composer-toolbar-left,
   .composer-toolbar-right {
     gap: 4px;
   }
@@ -1051,22 +1053,108 @@
     display: none;
   }
   .segmented-btn {
+    height: 30px;
     padding: 0 8px;
+    font-size: 11.5px;
   }
   .composer-tool-btn {
+    min-height: 32px;
     padding: 0 7px;
+    font-size: 11.5px;
+    gap: 3px;
+  }
+  .composer-send-btn {
+    min-width: 36px;
+    height: 32px;
+    padding: 0 10px;
     font-size: 12px;
+    gap: 4px;
   }
   .page-scroll-shell {
-    padding: 18px 16px calc(30px + var(--safe-bottom));
+    padding: 14px 14px calc(24px + var(--safe-bottom));
+  }
+  .page-container {
+    gap: 20px;
+  }
+  .page-head {
+    padding-bottom: 10px;
+  }
+  .page-title {
+    font-size: 23px;
+    letter-spacing: 0.06em;
+  }
+  .page-subtitle {
+    font-size: 12.5px;
+    margin-top: 4px;
+  }
+  .mac-section {
+    gap: 9px;
+  }
+  .mac-section-title {
+    font-size: 14px;
+  }
+  .mac-row {
+    padding: 11px 14px;
+    gap: 10px;
+  }
+  .mac-row-info {
+    min-width: 0;
+    flex: 1 1 140px;
+  }
+  .mac-row-label {
+    font-size: 13.5px;
+  }
+  .mac-row-desc {
+    font-size: 12px;
+  }
+  .mac-row input[type='range'] {
+    flex: 0 1 144px;
+    min-width: 108px;
   }
   .form-grid-2 {
     grid-template-columns: 1fr;
+    padding: 12px 14px;
+    gap: 11px;
   }
-  .composer-send-btn {
-    min-width: 38px;
-    height: 34px;
-    padding: 0 11px;
-    font-size: 12.5px;
+  .model-input-row {
+    flex-wrap: wrap;
+  }
+  .model-input-row .mac-input {
+    flex: 1 1 100%;
+  }
+  .reader-preview-box {
+    padding: 12px 14px;
+    gap: 7px;
+  }
+  .reader-preview-prose,
+  .reader-preview-dialogue {
+    font-size: calc(var(--reader-font-size) - 1.5px);
+    line-height: calc(var(--reader-line-height) - 0.1);
+  }
+  .cg-gallery-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .archive-filter-controls {
+    width: 100%;
+  }
+  .archive-search-box {
+    min-width: 0;
+    flex: 1 1 150px;
+  }
+  .archive-turn-row {
+    padding: 11px 14px;
+  }
+  .archive-chapter-header {
+    padding: 6px 14px;
+  }
+  .save-rename-form {
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+  .pending-question-bar,
+  .action-gate-bar {
+    padding: 6px 10px;
+    font-size: 12px;
   }
 }

@@ -154,6 +154,7 @@ export function MobileShell({ session }: MobileShellProps) {
           volume={prefs.audioVolume}
           onTogglePlay={(tid, url) => void session.toggleAudioPlayback(tid, url)}
           variant={isPlay ? 'dark' : 'default'}
+          compact={true}
         />
 
         <button

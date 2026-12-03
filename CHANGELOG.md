@@ -5,6 +5,25 @@
 
 ---
 
+## [2026-12-03 18:45–18:56] 安卓真机专项修复：安全区防遮挡、系统字体缩放锁与窄屏比例重构
+
+### 安卓原生壳修复（`frontend/capacitor.config.ts`、`frontend/scripts/MainActivity.template.java`、`build-android-release.ps1`）
+- **状态栏 / 刘海 / 底部手势条避让**：将 `StatusBar.overlaysWebView` 改为 `false`（墨松青 `#132018` 底色 + 浅色系统图标），并在 `MainActivity.java` 接入 `WindowCompat.setDecorFitsSystemWindows` 与 `ViewCompat.setOnApplyWindowInsetsListener`（自动适配 Android 15 / OEM 强制 edge-to-edge 下的 `systemBars | displayCutout` 避让，杜绝顶栏撞时钟/挖孔、底栏撞导航条）。
+- **锁定安卓系统字体放大（`setTextZoom(100)`）**：防止国产安卓机 115%–130% 系统字号把按钮/顶栏/输入框整体撑爆，同时关闭默认回弹光晕（`OVER_SCROLL_NEVER`）；玩家仍可在应用内「小笺」平滑调节正文字号。
+
+### 移动端比例与字号重构（`global.css`、`AudioBar.tsx`、`MobileShell.tsx`、`presentation.css`、`shell.css`、`reader.css`、`play.css`、`PlayComposer.tsx`）
+- **顶栏减压**：`MobileShell` 中 `AudioBar` 切换为 `compact` 精简模式（76px 宽，隐藏冗长曲名），释放 110+px 顶栏空间，使 `360px` 窄屏也能完整展示地点与农历日期；对齐 `纯读` 态微缩顶栏与书卷顶边，消除接缝黑条。
+- **立绘比例修正**：`图文` 态立绘顶边下移至 `top: 52px`（彻底避开顶栏防削头），按 `clamp(410px, 62dvh, 540px)` 比例自适应不同长宽比手机屏；`赏画` 态立绘完整居中于顶栏与 `52px` 精简底栏之间，末句浮卡缩为 `14px` / 3 行裁切防遮脸。
+- **移动端字号与留白缩放**：手机端正文默认自动微缩 `-1.5px`（默认 `16px`，每行约 19–21 汉字）、行距收紧 `-0.1`、`卷首` 主标题由 `42px` 调至 `32px`（配 16:9 封面首屏直见「我的存档」）、页标题由 `30px` 调至 `23px`、存档「当前」徽章防竖排换行。
+- **360px 窄屏全页防挤压**：操笔输入框首行高缩至 `36px` 且工具栏紧凑排布（`行动/场外 + 重生成 + 快进 + 继续 + 发送` 在 `360px` 屏 0 右侧裁切）；解除 `.mac-row-info` 210px 最小宽限制；「旧卷」画卷图鉴在手机端切为 **2 列并排网格**；「小笺」模型输入行自动换行不压窄。
+
+### 实际验证与产物刷新
+- **静态与设计检查**：`typecheck` 0 错、`check:public-boundary` 0 泄漏、`vite build` 通过、`impeccable detect --json src` 返回 `[]`。
+- **`360×780` 窄屏 Chromium 全四页实测**：`卷首 / 小笺 / 行记（图文·纯读·赏画）/ 旧卷` 全部 0 控制台报错、0 网络失败请求、0 横向溢出；顶栏完整展示地点与农历、立绘头饰低于顶栏（`y=52`）、操笔栏 0 裁切、画卷双列网格正常。
+- **重新出包与同步**：通过 `build-android-release.ps1` 重新编译 `frontend/release/雪落无声_0.2.0_Android_debug.apk`（`apksigner verify` 通过），同步刷新总压缩包与 GitHub `main` 分支。
+
+---
+
 ## [2026-12-03 18:10–18:14] Git 初始化与公开 GitHub 仓库首推
 
 - **仓库地址**：`https://github.com/cOkieeman/xueluo-wusheng`（Public，`main` 分支）

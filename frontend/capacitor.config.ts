@@ -6,7 +6,7 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   android: {
     allowMixedContent: false,
-    backgroundColor: '#15231B',
+    backgroundColor: '#132018',
     webContentsDebuggingEnabled: true
   },
   plugins: {
@@ -19,8 +19,9 @@ const config: CapacitorConfig = {
       resizeOnFullScreen: true
     },
     StatusBar: {
-      overlaysWebView: true,
-      style: 'DARK'
+      overlaysWebView: false,
+      style: 'DARK',
+      backgroundColor: '#132018'
     }
   }
 };
