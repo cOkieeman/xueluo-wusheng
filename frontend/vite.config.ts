@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
@@ -6,10 +7,16 @@ import { localEngineHostPlugin } from './server/localEnginePlugin';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
+const frontendPkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')) as {
+  version?: string;
+};
 
 export default defineConfig({
   plugins: [react(), localEngineHostPlugin(repoRoot)],
   base: './',
+  define: {
+    __APP_VERSION__: JSON.stringify(frontendPkg.version || '0.2.1')
+  },
   resolve: {
     alias: {
       '@xueluo/contracts/ports': path.join(repoRoot, 'packages', 'contracts', 'src', 'ports.ts'),

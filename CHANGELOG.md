@@ -5,6 +5,20 @@
 
 ---
 
+## [2026-12-03 22:42–22:46] 版本号正式升至 `v0.2.1`（Android `versionCode 201`）与自动版本同步机制
+
+- **单一版本源收口**：
+  - 将 `frontend/package.json` 版本号正式升至 **`0.2.1`**，作为 PC（Electron `${version}`）、Web/应用内展示与 Android APK 的统一版本源。
+  - 新增 `frontend/scripts/sync-android-version.mjs` 并接入 `frontend/scripts/build-android-release.ps1`：每次构建自动将 `package.json` 版本写入 `android/app/build.gradle`，并按 `major*10000 + minor*100 + patch` 计算严格递增的 `versionCode`（`0.2.1 → 201`），保证手机每次覆装可准确识别新版本。
+  - 更新 `frontend/vite.config.ts`、`frontend/src/vite-env.d.ts`、`frontend/src/settings/SettingsView.tsx`：构建时注入 `__APP_VERSION__`，在「小笺」页底直接显示 `哀鸿 · 雪落无声 v0.2.1 · 故事基线 v19.0`，方便双端一眼核对当前所装版本。
+- **双端 `v0.2.1` 正式产物与验证**：
+  - Windows 便携版：`frontend/release/雪落无声_0.2.1_绿色便携版.exe`（109.19 MB）
+  - Android 安装包：`frontend/release/雪落无声_0.2.1_Android_debug.apk`（22.19 MB，`aapt2` 确认 `versionCode='201' versionName='0.2.1'`，`apksigner verify` 签名通过）
+  - 完整总包：`雪落无声_v0.2.1_完整发布与源码包.zip`（已清理旧版 `0.2.0` 打包副本避免误装）
+  - GitHub 同步：推送至 `main` 并打标签 `v0.2.1`。
+
+---
+
 ## [2026-12-03 18:45–18:56] 安卓真机专项修复：安全区防遮挡、系统字体缩放锁与窄屏比例重构
 
 ### 安卓原生壳修复（`frontend/capacitor.config.ts`、`frontend/scripts/MainActivity.template.java`、`build-android-release.ps1`）
