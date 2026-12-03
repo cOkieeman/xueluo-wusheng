@@ -1,6 +1,6 @@
 {
   "manifest_version": "0.2.0",
-  "story_version": "v19.0",
+  "story_version": "v20.0",
   "note": "Public technical asset manifest. Contains no private trigger conditions, GM notes, or source paths.",
   "assets": {
     "char_pianpian_exp_01": {
@@ -260,7 +260,7 @@
       "focal_y": 0.42,
       "label_hidden": true,
       "is_temporary_demo": false,
-      "version": "v19.0"
+      "version": "v20.0"
     },
     "cg_02": {
       "asset_id": "cg_02",
@@ -273,7 +273,7 @@
       "focal_y": 0.42,
       "label_hidden": true,
       "is_temporary_demo": false,
-      "version": "v19.0"
+      "version": "v20.0"
     },
     "cg_03": {
       "asset_id": "cg_03",
@@ -286,7 +286,7 @@
       "focal_y": 0.42,
       "label_hidden": true,
       "is_temporary_demo": false,
-      "version": "v19.0"
+      "version": "v20.0"
     },
     "cg_04": {
       "asset_id": "cg_04",
@@ -299,7 +299,7 @@
       "focal_y": 0.42,
       "label_hidden": true,
       "is_temporary_demo": false,
-      "version": "v19.0"
+      "version": "v20.0"
     },
     "cg_05": {
       "asset_id": "cg_05",
@@ -312,7 +312,7 @@
       "focal_y": 0.42,
       "label_hidden": true,
       "is_temporary_demo": false,
-      "version": "v19.0"
+      "version": "v20.0"
     },
     "cg_06": {
       "asset_id": "cg_06",
@@ -325,7 +325,7 @@
       "focal_y": 0.42,
       "label_hidden": true,
       "is_temporary_demo": false,
-      "version": "v19.0"
+      "version": "v20.0"
     },
     "cg_07": {
       "asset_id": "cg_07",
@@ -338,7 +338,7 @@
       "focal_y": 0.42,
       "label_hidden": true,
       "is_temporary_demo": false,
-      "version": "v19.0"
+      "version": "v20.0"
     }
   }
 }

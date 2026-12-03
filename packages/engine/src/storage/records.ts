@@ -1,4 +1,5 @@
 import { rowKeys, type StorageTable } from "../../migrations/001-story-storage";
+import { storyVersion } from "../retrieval/manifest";
 
 export type RecordValue = Record<string, unknown>;
 
@@ -37,7 +38,7 @@ export function requireTable(name: StorageTable): void {
 
 export function validateCampaign(value: unknown, cid: string): void {
   const row = object(value);
-  if (row.campaign_id !== cid || row.story_version !== "v19.0" || typeof row.title !== "string" ||
+  if (row.campaign_id !== cid || row.story_version !== storyVersion || typeof row.title !== "string" ||
       !Number.isSafeInteger(row.session_revision) || Number(row.session_revision) < 0) {
     throw new Error("Invalid campaign header or story version");
   }

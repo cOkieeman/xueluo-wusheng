@@ -1,7 +1,44 @@
 # 《哀鸿·雪落无声》项目改动与验收记录（CHANGELOG）
 
 > 本仓库已初始化 Git 并托管于公开仓库 `https://github.com/cOkieeman/xueluo-wusheng`（分支 `main`），本文档持续作为**主改动台账与验收记录**。  
-> 故事基线：`哀鸿·雪落无声_v19.0`（只读原稿）｜架构基线：`Local-First v0.2 / 契约 v0.3.0`
+> 故事基线：`哀鸿·雪落无声_v20.0`（默认加载，只读原稿；保留 `v19.0` 历史目录只读）｜架构基线：`Local-First v0.2 / 契约 v0.3.0 / SQLite 迁移 005`
+
+---
+
+## [2026-12-04 01:10–01:50] `v0.4.0` 剧本基线全面升级至 `v20.0`（契约 + 引擎 + SQLite 迁移 005 + 双端默认加载 `v20.0`）
+
+> 授权说明：本次升级经用户明确授权（方案 B）一次性完成 `packages/`、`tests/` 与 `frontend/` 全链路改造，并在 [docs/handoff/CODEX_STORY_V20_UPGRADE_HANDOFF.md](./docs/handoff/CODEX_STORY_V20_UPGRADE_HANDOFF.md) 保留完整变更与验收台账，便于 Codex 后续接手无冲突衔接。
+
+### 一、原稿基线核对（`哀鸿·雪落无声_v20.0/`，只读零修改）
+- `00_开团与主持手册.md`（`169,117` B）：补全 R4.1–R4.4 时段推进、R6 自我价值、D0 失护与 D＋8 门规收紧等规则，并**迁回 `#cg` 附录**（`L1846`）；`#fixed-intro` 13 行导语、专长/骰子/开场与全部 45 个引擎引用标题保持完整。
+- `01_人物.md`（`101,861` B，由原 `01_人物与CG.md` 更名）：大幅扩展林翩翩 Reflection，新增 12 个稳定 HTML 锚点（`#ref-r1`–`#ref-r44`、`#ref-r6`、`#ref-continuity`、`#ref-vitality`、`#ref-reconcile`），合并 R4/R5 为 R4.1–R4.4，新增 R6，原第十节「融化坚冰与和解」顺延为第十一节。
+- `02_原作文本.md`（`7,146,449` B）：仅第 1 行标题版本号更新为 `v20.0`，117,621 条原文零改动；7 张正式 `CG/01.png`–`CG/07.png` 字节与 SHA-256 100% 未变。
+
+### 二、契约与引擎升级（`packages/contracts/`、`packages/engine/`）
+- **契约与夹具**（`packages/contracts/src/public.ts`、`internal.json`、`public.json`）：
+  - `STORY_VERSION` 升至 `"v20.0"`，新增 `LEGACY_STORY_VERSIONS = ["v19.0"]`；`SaveArchiveBundleSchema` 允许导入旧 `"v19.0"` 存档包，导出与公开快照严格锁定 `"v20.0"`；同步刷新 S01–S04 内部与公开夹具（含 `01§CG` → `00§CG`）。
+- **原稿清单与叙事检索**（`packages/engine/src/retrieval/manifest.ts`、`scene-chapters.ts`、`packages/engine/src/narrative/index.ts`）：
+  - `charactersPath` 切至 `"01_人物.md"`，更新 `v20.0` 全部 10 文件字节数与 SHA-256，保留 `legacyStoryReleases["v19.0"]` 供迁移核验；`ruleSources.cg` 与 `#cg` 读取切回 `00_开团与主持手册.md`。
+  - `buildStoryContext()` 改用稳定锚点（`ref-continuity`、`ref-r1`–`ref-r3`、`ref-r4`），按当前日历/里程碑自动分阶段拉取 **`ref-r41` / `ref-r42` / `ref-r43` / `ref-r44`**，新增 **`ref-r6`** 自我价值检索与结团和解阶段 **`ref-reconcile`** 检索；`canonicalSource()` 同步兼容 `R1`–`R6`、`R4.1`–`R4.4` 与全角空格 `\u3000`。
+- **SQLite 迁移 005 与旧存档兼容**（`packages/engine/migrations/005-story-v20.ts`、`storage/index.ts`、`storage/records.ts`、`storage/transaction.ts`、`runtime/save-archive.ts`）：
+  - 新增 `migration005`：在不重命名旧表、确保全部子表外键完好的前提下重建 `xl_campaigns` 升级 `CHECK` 约束至 `'v20.0'`，按 `§4 旧局接续` 自动迁移既有 `'v19.0'` 存档头与 `xl_operations` 缓存快照，并在事务提交前执行 `PRAGMA foreign_key_check`、结束后强恢复 `PRAGMA foreign_keys = ON`。
+  - 扩展 `SaveArchives` 支持动态版本 AAD：新导出严格使用 `"xueluo/full-save/v1/v20.0"`，同时兼容无痛导入 `v0.3.1` 导出的合法 `"v19.0"` 加密存档包（仍严格校验原始 `v19.0` 清单哈希并拒绝篡改包）。
+
+### 三、前端默认加载 `v20.0` 与双端出包（`frontend/`、`scripts/`）
+- 更新 `frontend/package.json` 版本至 **`0.4.0`**（Android `versionCode = 400`）。
+- 全链路默认原稿路径切至 `哀鸿·雪落无声_v20.0`：`frontend/electron/main.mjs`、`frontend/electron-builder.json`、`frontend/server/localEnginePlugin.ts`、`frontend/scripts/stage-android-story.mjs`、`scripts/sync-demo-assets.mjs`。
+- 同步设置页底栏（`v0.4.0 · 故事基线 v20.0`）、Mock 夹具与 `manifest.demo.json`。
+
+### 四、实测验收与 `v0.4.0` 产物
+- **引擎与契约全量测试**：
+  - `npm run check:fixtures` → 退出码 0
+  - `npm run typecheck` → 退出码 0
+  - `npm test` → **36 个测试文件、455 项测试全部通过**（新增 `tests/storage/story-v20-migration.test.ts` 覆盖真实 `v19.0` 磁盘库自动升级、篡改哈希拒绝及 `v19.0` 加密备份包兼容导入，并在 `tests/narrative/sources.test.ts` 新增 `R4.1–R4.4 / R6 / ref-reconcile` 分阶段检索验证）。
+- **前端边界与双端实包验收**：
+  - `frontend`: `typecheck` 0 错、`check:public-boundary` 0 泄漏、`vite build` 通过；
+  - Windows 便携版：`frontend/release/雪落无声_0.4.0_绿色便携版.exe`（实测 `win-unpacked/resources/哀鸿·雪落无声_v20.0` 与 `dist-electron/engine.mjs` 冒烟开局返回 `story_version: "v20.0"`）；
+  - Android 独立包：`frontend/release/雪落无声_0.4.0_Android_debug.apk`（`aapt2` 确认 `versionCode='400' versionName='0.4.0'`、`portrait` + `adjustResize`；`apksigner verify` v1+v2 通过；逐字节校验 APK 内 `xueluo-story/` 3 份 `v20.0` 原稿 SHA-256 100% 匹配，且 `android-engine.mjs` 已包含 `v20.0` + `migration005` + `ref-r41`）；
+  - 完整总包：`雪落无声_v0.4.0_完整发布与源码包.zip`（已清理旧 `0.3.1` 二进制包）。
 
 ---
 

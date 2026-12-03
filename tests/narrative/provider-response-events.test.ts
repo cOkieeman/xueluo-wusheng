@@ -10,7 +10,7 @@ import { memorySecrets, storySource } from "../support/game.js";
 
 const gate = internalFixtures.S01;
 const context: StoryContext = {
-  story_version: "v19.0", campaign_id: "c", branch_id: "b", turn_id: "t", generation_attempt_id: "g",
+  story_version: "v20.0", campaign_id: "c", branch_id: "b", turn_id: "t", generation_attempt_id: "g",
   state_version: 0, session_revision: 0, history: [], state: gate.initial_state,
   command: { ...gate.commands[0]!, command_type: "player_action", payload: { text: "我走向查验桌。" } },
 };

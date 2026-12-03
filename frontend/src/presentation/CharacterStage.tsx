@@ -46,7 +46,7 @@ function preloadAndDecode(url: string): Promise<void> {
 }
 
 /**
- * Fallback background mapping across all 17 v19.0 locations when dedicated
+ * Fallback background mapping across all 17 v20.0 locations when dedicated
  * location artwork is not yet in the asset manifest.
  */
 function resolveFallbackBgId(locationLabel: string): string {

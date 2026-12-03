@@ -42,7 +42,7 @@ const cue = {
 const snapshot = {
   campaign_id: "campaign-1",
   title: "雪落无声",
-  story_version: "v19.0",
+  story_version: "v20.0",
   active_branch_id: "branch-1",
   branch_id: "branch-1",
   session_revision: 2,

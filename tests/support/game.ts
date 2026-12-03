@@ -15,7 +15,7 @@ import {
 } from "@xueluo/contracts";
 import type { HttpTransport, SecretStore, StorySourceLoader } from "@xueluo/contracts/ports";
 
-const original = fileURLToPath(new URL("../../哀鸿·雪落无声_v19.0/", import.meta.url));
+const original = fileURLToPath(new URL("../../哀鸿·雪落无声_v20.0/", import.meta.url));
 function sourcePath(file: string): string {
   const path = resolve(original, file);
   if (!path.startsWith(resolve(original) + sep)) {

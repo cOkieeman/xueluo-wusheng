@@ -2,7 +2,7 @@ import type { StoryContext, WorldState } from "@xueluo/contracts/internal";
 import { calendarDue, calendarHas, getStoryMoment } from "../domain/calendar.js";
 import { possibleIllustrations, type IllustrationId } from "../domain/scene-illustrations.js";
 
-// Author's chapter titles, in v19.0 source order within each subject.
+// Author's chapter titles, in v20.0 source order within each subject.
 export const locationChapters: Record<WorldState["location"], readonly string[]> = {
   yongding_gate: [], // The gate's specific tutorial and free-action chapters are selected in buildStoryContext.
   road: ["5.1c 主动退队与城外一两日"],

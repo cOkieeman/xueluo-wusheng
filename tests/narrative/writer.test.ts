@@ -6,7 +6,7 @@ import { buildWriterPrompt, parseWriterOutput, WriterOutputError } from "../../p
 const gate = internalFixtures.S01;
 const ctx: StoryContext = {
   campaign_id: "gate", branch_id: "first", turn_id: "exam", generation_attempt_id: "attempt", state_version: 0,
-  session_revision: 0, story_version: "v19.0", state: gate.initial_state, history: [],
+  session_revision: 0, story_version: "v20.0", state: gate.initial_state, history: [],
   command: { ...gate.commands[0]!, command_type: "player_action", payload: { text: "我往官差那里走。" } },
 };
 const material = { history: [{ kind: "player_action", text: "刚回答过来处。" }], excerpts: [

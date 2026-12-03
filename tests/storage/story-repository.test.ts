@@ -12,7 +12,7 @@ async function seed(repository: SqliteRepository) {
   await repository.transaction(async (tx) => {
     await tx.putCampaign(campaignId, {
       campaign_id: campaignId,
-      story_version: "v19.0",
+      story_version: "v20.0",
       title: "存档测试",
       active_branch_id: branchId,
       session_revision: 0,

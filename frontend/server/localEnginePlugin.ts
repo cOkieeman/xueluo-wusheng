@@ -253,7 +253,7 @@ export function localEngineHostPlugin(repoRoot: string): Plugin {
   const dataDir = path.join(repoRoot, 'frontend', '.local-data');
   const dbPath = path.join(dataDir, 'xueluo.sqlite');
   const secretsPath = path.join(dataDir, 'secrets.json');
-  const storyRoot = path.join(repoRoot, '哀鸿·雪落无声_v19.0');
+  const storyRoot = path.join(repoRoot, '哀鸿·雪落无声_v20.0');
 
   return {
     name: 'xueluo-local-engine-host',

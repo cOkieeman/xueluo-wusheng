@@ -5,7 +5,7 @@ import type { SqliteRepository } from "../storage/index.js";
 
 const deviceSecretId = "xueluo.archive.device.v1";
 const encoder = new TextEncoder();
-const associatedData = encoder.encode("xueluo/full-save/v1/v19.0");
+const associatedDataFor = (version: string) => encoder.encode(`xueluo/full-save/v1/${version}`);
 
 function base64(bytes: Uint8Array): string {
   const chunks: string[] = [];
@@ -52,7 +52,8 @@ export class SaveArchives {
     const header = crypto.getRandomValues(new Uint8Array(29));
     header[0] = options ? 1 : 0;
     const key = await this.key(header.slice(1, 17), options, true);
-    const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: header.slice(17), additionalData: associatedData }, key, plain));
+    const cipher = new Uint8Array(await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv: header.slice(17), additionalData: associatedDataFor(STORY_VERSION) }, key, plain));
     const packet = new Uint8Array(header.length + cipher.length);
     packet.set(header);
     packet.set(cipher, header.length);
@@ -66,8 +67,9 @@ export class SaveArchives {
       throw new Error("Archive verification failed");
     }
     const key = await this.key(packet.slice(1, 17), options, false);
-    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: packet.slice(17, 29), additionalData: associatedData }, key, packet.slice(29));
+    const plain = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: packet.slice(17, 29), additionalData: associatedDataFor(valid.story_version) }, key, packet.slice(29));
     const data: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(plain));
-    await this.repo.importData(data, campaignId);
+    await this.repo.importData(data, campaignId, valid.story_version);
   }
 }

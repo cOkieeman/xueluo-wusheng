@@ -15,7 +15,7 @@ import { createGameRuntime } from "@xueluo/engine";
 import { createSqliteSandbox } from "../support/sqlite-sandbox.js";
 import { memorySecrets, offlineHttp, storySource, submit, waitTurn } from "../support/game.js";
 
-const root = resolve("哀鸿·雪落无声_v19.0");
+const root = resolve("哀鸿·雪落无声_v20.0");
 const index = createStoryIndex({ readText: path => readFile(resolve(root, path), "utf8") });
 function at(location: WorldState["location"], day: number, hour = 14): WorldState {
   const base = openingState();
@@ -40,7 +40,7 @@ const samples: Record<IllustrationId,{state:WorldState; text:string; nearMiss: W
   cg07: { state:escaped, text:"你们在北京城外的村里住下了。", nearMiss:{...escaped,ending:{...escaped.ending!,phase:"announced"}} },
 };
 function context(state:WorldState): StoryContext {
-  return { story_version:"v19.0",campaign_id:"c",branch_id:"b",turn_id:"t",generation_attempt_id:"g",state_version:4,session_revision:2,
+  return { story_version:"v20.0",campaign_id:"c",branch_id:"b",turn_id:"t",generation_attempt_id:"g",state_version:4,session_revision:2,
     command:{campaign_id:"c",branch_id:"b",operation_id:"op",command_type:"player_action",payload:{text:"我留心眼前的情形。"},
       expected_state_version:4,expected_session_revision:2},state,history:[] };
 }
@@ -52,7 +52,7 @@ function cues(id:IllustrationId,state:WorldState,text:string,quote = text,kind:S
     presentation:[{kind:id,observed:illustrations[id].observed,evidence:quote}]};
   return approveCues(proposal,context(state),id === "cg06" ? [block,dialogue] : [block],5,state);
 }
-describe("v19.0 seven formal illustrations", () => {
+describe("v20.0 seven formal illustrations", () => {
   it("does not use a passing downward glance as CG06 evidence", () => {
     expect(cues("cg06", samples.cg06.state, "她垂眼数着桌上的铜钱。").some(c => c.channel === "cg")).toBe(false);
   });

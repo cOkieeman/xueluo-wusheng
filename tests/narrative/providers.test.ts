@@ -245,9 +245,9 @@ describe("model proposal parsing", () => {
   const { blocks, ...fields } = sourced;
   const writerJson = JSON.stringify({ blocks });
   const json = JSON.stringify(fields);
-  const ctx: StoryContext = { story_version: "v19.0", campaign_id: "c", branch_id: "b", turn_id: "t", generation_attempt_id: "a",
+  const ctx: StoryContext = { story_version: "v20.0", campaign_id: "c", branch_id: "b", turn_id: "t", generation_attempt_id: "a",
     state_version: 0, session_revision: 0, command: internalFixtures.S01.commands[0]!, state: internalFixtures.S01.initial_state, history: [] };
-  const index = createStoryIndex({ readText: path => readFile(resolve("哀鸿·雪落无声_v19.0", path), "utf8") });
+  const index = createStoryIndex({ readText: path => readFile(resolve("哀鸿·雪落无声_v20.0", path), "utf8") });
 
   function response(content: string) {
     return { status: 200, headers: {}, text: JSON.stringify(envelopes.openai_compatible(content)) };

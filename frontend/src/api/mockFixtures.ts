@@ -1,7 +1,7 @@
 import type { SpecialtyKey } from '../contracts/public';
 
 /**
- * Verbatim Fixed Intro from 哀鸿·雪落无声_v19.0/00_开团与主持手册.md (§0 固定导语).
+ * Verbatim Fixed Intro from 哀鸿·雪落无声_v20.0/00_开团与主持手册.md (§0 固定导语).
  * Presented verbatim without model summarization when opening_mode === 'read_intro'.
  */
 export const FIXED_INTRO_TITLE = '导语：跑团是什么——《哀鸿：雪落无声》与其他二创游戏的区别';

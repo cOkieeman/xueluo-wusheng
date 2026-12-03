@@ -3,7 +3,8 @@ import { migration001, storageTables, type StorageTable } from "../../migrations
 import { migration002 } from "../../migrations/002-content-release";
 import { migration003 } from "../../migrations/003-campaign-activity";
 import { migration004 } from "../../migrations/004-fate-roll";
-import { sourceInventory, storyVersion } from "../retrieval/manifest";
+import { migration005 } from "../../migrations/005-story-v20";
+import { legacyStoryReleases, sourceInventory, storyVersion } from "../retrieval/manifest";
 import { parseArchive, type ArchiveData } from "./archive";
 import { identifier, object, remapCampaign, type RecordValue } from "./records";
 import { StoryTransaction, type Entry } from "./transaction";
@@ -25,31 +26,59 @@ export class SqliteRepository {
     const bytes = new TextEncoder().encode(JSON.stringify(manifest));
     const digest = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", bytes));
     const contentHash = Array.from(digest, byte => byte.toString(16).padStart(2,"0")).join("");
-    await this.driver.transaction(async db => {
-      await db.exec("CREATE TABLE IF NOT EXISTS xl_migrations (version INTEGER PRIMARY KEY)");
-      const versions = await db.query<{version: number}>("SELECT version FROM xl_migrations ORDER BY version");
-      if (versions.length > 4 || versions.some((row, index) => row.version !== index+1)) {
-        throw new Error("Unsupported SQLite storage version");
+    await this.driver.exec("CREATE TABLE IF NOT EXISTS xl_migrations (version INTEGER PRIMARY KEY)");
+    const existing = await this.driver.query<{version: number}>("SELECT version FROM xl_migrations ORDER BY version");
+    const needsRebuild = existing.length < 5;
+    if (needsRebuild) await this.driver.exec("PRAGMA foreign_keys = OFF");
+    try {
+      await this.driver.transaction(async db => {
+        const versions = await db.query<{version: number}>("SELECT version FROM xl_migrations ORDER BY version");
+        if (versions.length > 5 || versions.some((row, index) => row.version !== index+1)) {
+          throw new Error("Unsupported SQLite storage version");
+        }
+        if (versions.length === 0) {
+          for (const sql of migration001) await db.exec(sql);
+          await db.run("INSERT INTO xl_migrations(version) VALUES (1)");
+        }
+        if (versions.length < 2) {
+          await db.exec(migration002);
+          await db.run("INSERT INTO xl_story_releases(story_version,content_hash) VALUES (?,?)",
+            ["v19.0", legacyStoryReleases["v19.0"]]);
+          await db.run("INSERT INTO xl_migrations(version) VALUES (2)");
+        }
+        if (versions.length < 3) {
+          for (const sql of migration003) await db.exec(sql);
+          await db.run("INSERT INTO xl_migrations(version) VALUES (3)");
+        }
+        if (versions.length < 4) {
+          for (const sql of migration004) await db.exec(sql);
+          await db.run("INSERT INTO xl_migrations(version) VALUES (4)");
+        }
+        if (versions.length < 5) {
+          const [priorV19] = await db.query<{content_hash: string}>(
+            "SELECT content_hash FROM xl_story_releases WHERE story_version=?", ["v19.0"]);
+          if (priorV19 && priorV19.content_hash !== legacyStoryReleases["v19.0"]) {
+            throw new Error("Story content version mismatch");
+          }
+          for (const sql of migration005) await db.exec(sql);
+          await db.run(
+            `INSERT INTO xl_story_releases(story_version,content_hash) VALUES (?,?)
+             ON CONFLICT(story_version) DO UPDATE SET content_hash=excluded.content_hash`,
+            [storyVersion, contentHash],
+          );
+          await db.run("INSERT INTO xl_migrations(version) VALUES (5)");
+          const violations = await db.query("PRAGMA foreign_key_check");
+          if (violations.length > 0) throw new Error("Foreign key check failed after migration");
+        }
+        if (await new StoryTransaction(db).contentHash() !== contentHash) throw new Error("Story content version mismatch");
+      });
+    } finally {
+      if (needsRebuild) {
+        await this.driver.exec("PRAGMA foreign_keys = ON");
+        const [restored] = await this.driver.query<{foreign_keys: number}>("PRAGMA foreign_keys");
+        if (restored?.foreign_keys !== 1) throw new Error("SQLite foreign keys are required");
       }
-      if (versions.length === 0) {
-        for (const sql of migration001) await db.exec(sql);
-        await db.run("INSERT INTO xl_migrations(version) VALUES (1)");
-      }
-      if (versions.length < 2) {
-        await db.exec(migration002);
-        await db.run("INSERT INTO xl_story_releases(story_version,content_hash) VALUES (?,?)", [storyVersion,contentHash]);
-        await db.run("INSERT INTO xl_migrations(version) VALUES (2)");
-      }
-      if (versions.length < 3) {
-        for (const sql of migration003) await db.exec(sql);
-        await db.run("INSERT INTO xl_migrations(version) VALUES (3)");
-      }
-      if (versions.length < 4) {
-        for (const sql of migration004) await db.exec(sql);
-        await db.run("INSERT INTO xl_migrations(version) VALUES (4)");
-      }
-      if (await new StoryTransaction(db).contentHash() !== contentHash) throw new Error("Story content version mismatch");
-    });
+    }
   }
 
   transaction<T>(fn: (tx: StoryTransaction) => Promise<T>): Promise<T> {
@@ -76,8 +105,40 @@ export class SqliteRepository {
     });
   }
 
-  async importData(raw: unknown, newCampaignId: string): Promise<void> {
-    const data = parseArchive(raw);
+  async importData(raw: unknown, newCampaignId: string, sourceStoryVersion: string = storyVersion): Promise<void> {
+    let candidate = raw;
+    let upgradedFromV19 = false;
+    if (sourceStoryVersion === "v19.0") {
+      const envelope = object(raw);
+      if (envelope.content_hash !== legacyStoryReleases["v19.0"]) {
+        throw new Error("Save belongs to different story content");
+      }
+      const campaign = object(envelope.campaign);
+      if (campaign.story_version !== "v19.0") {
+        throw new Error("Invalid campaign header or story version");
+      }
+      const tables = object(envelope.tables);
+      const rawOps = Array.isArray(tables.operations) ? tables.operations : [];
+      const upgradedOps = rawOps.map((rawEntry) => {
+        const entry = object(rawEntry);
+        const op = object(entry.value);
+        const result = object(op.result);
+        if (result.ok !== true) return rawEntry;
+        const snapshot = object(result.snapshot);
+        if (snapshot.story_version !== "v19.0") return rawEntry;
+        return {
+          ...entry,
+          value: { ...op, result: { ...result, snapshot: { ...snapshot, story_version: storyVersion } } },
+        };
+      });
+      candidate = {
+        ...envelope,
+        campaign: { ...campaign, story_version: storyVersion },
+        tables: { ...tables, operations: upgradedOps },
+      };
+      upgradedFromV19 = true;
+    }
+    const data = parseArchive(candidate);
     const oldId = identifier(data.campaign.campaign_id);
     identifier(newCampaignId);
     const remap = (row: unknown) => remapCampaign(row, oldId, newCampaignId);
@@ -85,7 +146,8 @@ export class SqliteRepository {
     // checked on COMMIT; the driver's rollback must also cover a failed COMMIT.
     await this.transaction(async tx => {
       if (await tx.getCampaign(newCampaignId)) throw new Error("Import destination exists");
-      if (await tx.contentHash() !== data.content_hash) throw new Error("Save belongs to different story content");
+      const expectedHash = upgradedFromV19 ? legacyStoryReleases["v19.0"] : await tx.contentHash();
+      if (data.content_hash !== expectedHash) throw new Error("Save belongs to different story content");
       await tx.putCampaign(newCampaignId, { ...data.campaign, campaign_id: newCampaignId, updated_at: await tx.activityTime() });
       for (const table of storageTables) {
         for (const row of data.tables[table]) {

@@ -8,7 +8,7 @@ const outDir = path.join(repoRoot, 'frontend', 'public', 'media', 'v0.1');
 
 const SPRITE_SOURCE_DIR = 'H:\\soda\\02-角色与世界观\\哀鸿\\原始素材\\美术资源\\03_立绘\\角色03_967x2160_15张';
 const BG_SOURCE_DIR = 'H:\\soda\\02-角色与世界观\\哀鸿\\原始素材\\美术资源\\01_背景';
-const CG_SOURCE_DIR = path.join(repoRoot, '哀鸿·雪落无声_v19.0', 'CG');
+const CG_SOURCE_DIR = path.join(repoRoot, '哀鸿·雪落无声_v20.0', 'CG');
 
 fs.mkdirSync(outDir, { recursive: true });
 
@@ -131,13 +131,13 @@ for (const cg of CG_SPECS) {
     focal_y: 0.42,
     label_hidden: true,
     is_temporary_demo: false,
-    version: 'v19.0'
+    version: 'v20.0'
   };
 }
 
 const manifest = {
   manifest_version: '0.2.0',
-  story_version: 'v19.0',
+  story_version: 'v20.0',
   note: 'Public technical asset manifest. Contains no private trigger conditions, GM notes, or source paths.',
   assets
 };

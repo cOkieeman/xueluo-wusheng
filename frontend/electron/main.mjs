@@ -61,8 +61,8 @@ if (app.isPackaged && !fs.existsSync(dbPath)) {
   }
 }
 const storyRoot = app.isPackaged
-  ? path.join(process.resourcesPath, '哀鸿·雪落无声_v19.0')
-  : path.join(repoRoot, '哀鸿·雪落无声_v19.0');
+  ? path.join(process.resourcesPath, '哀鸿·雪落无声_v20.0')
+  : path.join(repoRoot, '哀鸿·雪落无声_v20.0');
 const engineBundlePath = path.join(frontendRoot, 'dist-electron', 'engine.mjs');
 const distRoot = path.join(frontendRoot, 'dist');
 const appIconPath = path.join(__dirname, 'icon.png');

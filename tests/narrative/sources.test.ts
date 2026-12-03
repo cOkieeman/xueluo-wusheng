@@ -9,7 +9,7 @@ import { charactersPath, createStoryIndex, manualPath, originalPath, sourceInven
 import { eventChapters, locationChapters } from "../../packages/engine/src/retrieval/scene-chapters.js";
 import { calendarFor, storyMoment } from "../../packages/engine/src/domain/calendar.js";
 
-const root = resolve("哀鸿·雪落无声_v19.0");
+const root = resolve("哀鸿·雪落无声_v20.0");
 const readText = (p: string) => readFile(resolve(root, p), "utf8");
 function context(fixture: keyof typeof internalFixtures): StoryContext {
   const f = internalFixtures[fixture];
@@ -17,7 +17,7 @@ function context(fixture: keyof typeof internalFixtures): StoryContext {
     state_version: 0, session_revision: 0, state: f.initial_state, command: f.commands[0]!, history: [] };
 }
 
-describe("v19.0 author materials", () => {
+describe("v20.0 author materials", () => {
   it("verifies all 10 expanded files byte-for-byte", async () => {
     const index = createStoryIndex({ readText, readBytes: p => readFile(resolve(root, p)) });
     expect(await index.verifySourceFiles()).toEqual(sourceInventory.map(s => ({ path: s.path, matches: true })));
@@ -37,7 +37,7 @@ describe("v19.0 author materials", () => {
   });
   it("retains section references and retrieves neighboring entries including a chunk boundary", async () => {
     const index = createStoryIndex({ readText });
-    expect(await index.section(manualPath,"第三段 偷听教学")).toMatchObject({ line: 845, title: "第三段 偷听教学" });
+    expect(await index.section(manualPath,"第三段 偷听教学")).toMatchObject({ line: 855, title: "第三段 偷听教学" });
     const entries = await index.originalEntry(1200);
     expect(entries.map(r => [r.id,r.chunk])).toEqual([[1199,"chunk-001"],[1200,"chunk-001"],[1201,"chunk-002"]]);
     expect(entries[1]!.text).not.toContain('<a id=');
@@ -70,7 +70,7 @@ describe("v19.0 author materials", () => {
     expect(prompt.writer.user).toContain("你还记得那天吗？");
     expect(prompt.trace.sources.some(s => s.ref.endsWith("四 R1 知宥表明自己想起了她"))).toBe(true);
   });
-  it("resolves every hard-coded chapter against v19.0, including simultaneous retrieval conditions", async () => {
+  it("resolves every hard-coded chapter against v20.0, including simultaneous retrieval conditions", async () => {
     const index = createStoryIndex({ readText });
     const lookup = vi.spyOn(index, "section");
     const common = [
@@ -86,23 +86,66 @@ describe("v19.0 author materials", () => {
 
     const talk = context("S02");
     talk.command = { ...talk.command, command_type: "player_action", payload: {
-      text: "我记得你为我送粥，我喜欢你。我盼你停手，想和你一起活下去。这需要判定吗？",
+      text: "我记得你为我送粥，我喜欢你。我盼你停手，想和你一起活下去。我觉得你本来就值得敬重。这需要判定吗？",
     } };
     const courtyard = [...common, [charactersPath, "一 1649年的起点"], [charactersPath, "表达、停点和再接话"],
-      [charactersPath, "八 接续实际对话与保存变化"], [manualPath, "6.2 人物意愿与外部可行性"],
-      [charactersPath, "四 R1 知宥表明自己想起了她"], [charactersPath, "五 R2 知宥表明自己如今喜欢她"],
-      [charactersPath, "六 R3 自己还要不要执行原计划"], [charactersPath, "七 R4 自己还要不要爱自己的生命"],
+      [charactersPath, "ref-continuity"], [manualPath, "6.2 人物意愿与外部可行性"],
+      [charactersPath, "ref-r1"], [charactersPath, "ref-r2"],
+      [charactersPath, "ref-r3"], [charactersPath, "ref-r4"], [charactersPath, "ref-r42"],
+      [charactersPath, "ref-r6"],
     ];
     lookup.mockClear();
     const visible = await buildStoryContext(index, talk);
-    expect(lookup.mock.calls).toEqual([...courtyard, ...locationChapters.courtyard.map(title => [manualPath, title]), [charactersPath, "cg"]]);
-    expect(visible.trace.sources.map(s => s.ref)).toContain(charactersPath + "#cg06");
+    expect(lookup.mock.calls).toEqual([...courtyard, ...locationChapters.courtyard.map(title => [manualPath, title]), [manualPath, "cg"]]);
+    expect(visible.trace.sources.map(s => s.ref)).toContain(manualPath + "#cg06");
 
     lookup.mockClear();
     talk.state = { ...talk.state, location: "courtyard_outer_wall", visibility: "behind_wall" };
     const hidden = await buildStoryContext(index, talk);
     expect(lookup.mock.calls).toEqual([...courtyard, ...locationChapters.courtyard_outer_wall.map(title => [manualPath, title])]);
-    expect(hidden.trace.sources.map(s => s.ref)).not.toContain(charactersPath + "#cg06");
+    expect(hidden.trace.sources.map(s => s.ref)).not.toContain(manualPath + "#cg06");
+  });
+
+  it("loads phased v20.0 Reflection sub-sections (R4.1–R4.4, R6, and reconciliation) by story stage", async () => {
+    const index = createStoryIndex({ readText });
+    const makeCtx = (calendarOverrides: Partial<ReturnType<typeof calendarFor>>, ending?: StoryContext["state"]["ending"]) => {
+      const base = context("S02");
+      base.command = { ...base.command, command_type: "player_action", payload: { text: "我带你走，一起活下去。" } };
+      base.state = { ...base.state, calendar: { ...calendarFor(base.state), ...calendarOverrides }, ending };
+      return base;
+    };
+
+    const preAction = await buildStoryContext(index, makeCtx({ clock: storyMoment(2, 14, 14), milestones: {} }));
+    expect(preAction.trace.sources.some(s => s.ref.includes("R4.1"))).toBe(true);
+
+    const waitingNews = await buildStoryContext(index, makeCtx({
+      clock: storyMoment(2, 20, 14),
+      milestones: { pianpian_original_action_completed: storyMoment(2, 15, 20) },
+    }));
+    expect(waitingNews.trace.sources.some(s => s.ref.includes("R4.2"))).toBe(true);
+
+    const heardIllness = await buildStoryContext(index, makeCtx({
+      clock: storyMoment(3, 8, 14),
+      milestones: { pianpian_original_action_completed: storyMoment(2, 15, 20), doduo_onset: storyMoment(3, 6, 8) },
+    }));
+    expect(heardIllness.trace.sources.some(s => s.ref.includes("R4.3"))).toBe(true);
+
+    const tightened = await buildStoryContext(index, makeCtx({
+      clock: storyMoment(3, 14, 14),
+      milestones: {
+        pianpian_original_action_completed: storyMoment(2, 15, 20),
+        doduo_onset: storyMoment(3, 6, 8),
+        courtyard_rules_enforced: storyMoment(3, 14, 7),
+      },
+    }));
+    expect(tightened.trace.sources.some(s => s.ref.includes("R4.4"))).toBe(true);
+
+    const reconcile = await buildStoryContext(index, makeCtx({ clock: storyMoment(3, 20, 14), milestones: {} }, {
+      health: "risk_resolved", left_estate: true, departed_via: "gate", together: true, zhiyou_alive: true,
+      duoduo: "illness", duoduo_news_known: true, closure_ready: true, safe_reunion: true,
+      reconciliation: "unspoken", reconciliation_notes: [], outcome: "HE", phase: "reconciliation",
+    }));
+    expect(reconcile.trace.sources.some(s => s.ref.includes("十一 融化坚冰与和解"))).toBe(true);
   });
   it.each([
     "我强装镇定，支撑自己没有发热的迹象，往官差那里走",

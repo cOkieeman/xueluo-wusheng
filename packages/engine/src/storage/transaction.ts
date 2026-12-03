@@ -2,6 +2,7 @@ import { CgAssetIdSchema, StreamEventSchema, type StreamEvent } from "@xueluo/co
 import { FateRecordSchema, type FateRecord } from "@xueluo/contracts/internal";
 import type { SqliteTx } from "@xueluo/contracts/ports";
 import { storageTables, type StorageTable } from "../../migrations/001-story-storage";
+import { storyVersion } from "../retrieval/manifest";
 import { encode, identifier, object, requireTable, validateCampaign, validateRow } from "./records";
 import { isLegacyOperation, updateOperationDisplays } from "./legacy-display.js";
 
@@ -57,7 +58,7 @@ export class StoryTransaction {
 
   async contentHash(): Promise<string> {
     const [release] = await this.db.query<{content_hash: string}>(
-      "SELECT content_hash FROM xl_story_releases WHERE story_version=?", ["v19.0"]);
+      "SELECT content_hash FROM xl_story_releases WHERE story_version=?", [storyVersion]);
     if (!release) throw new Error("Missing story release");
     return release.content_hash;
   }

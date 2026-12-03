@@ -8,7 +8,7 @@ import { ModelError, type ModelService, type ModelSettings } from "../providers/
 import { charactersPath, manualPath, type StoryIndex } from "../retrieval/index.js";
 import { illustrationsForRequest, sceneChapters } from "../retrieval/scene-chapters.js";
 import { illustrations } from "../domain/scene-illustrations.js";
-import { calendarNarrativeContext } from "../domain/calendar.js";
+import { calendarNarrativeContext, getStoryMoment } from "../domain/calendar.js";
 import { fastForwardBudget, maxPlayerActionMinutes } from "../domain/fast-forward.js";
 import { fastForwardQuestion } from "../domain/fast-forward-boundary.js";
 import { endingFor } from "../domain/ending.js";
@@ -36,9 +36,9 @@ const sourceErrorCodes = new Set(["STORY_SECTION_NOT_FOUND", "STORY_SOURCE_UNAVA
 export async function buildStoryContext(index: StoryIndex, input: StoryContext) {
   const ctx = StoryContextSchema.parse(input);
   const excerpts: { ref: string; text: string; truncated: boolean }[] = [];
-  async function chapter(path: typeof manualPath | typeof charactersPath, title: string, max = 1800) {
-    const source = await index.section(path, title);
-    excerpts.push({ ref: path + "#" + title, text: source.text.slice(0, max), truncated: source.text.length > max });
+  async function chapter(path: typeof manualPath | typeof charactersPath, titleOrAnchor: string, max = 1800) {
+    const source = await index.section(path, titleOrAnchor);
+    excerpts.push({ ref: path + "#" + source.title, text: source.text.slice(0, max), truncated: source.text.length > max });
   }
   await chapter(manualPath, "1.1 玩家授权与NPC行动");
   await chapter(manualPath, "1.2 事实与知识", 1100);
@@ -51,23 +51,49 @@ export async function buildStoryContext(index: StoryIndex, input: StoryContext) 
       ctx.state.visibility === "face_to_face" || ctx.state.visibility === "behind_wall") {
     await chapter(charactersPath, "一 1649年的起点", 1700);
     await chapter(charactersPath, "表达、停点和再接话");
-    await chapter(charactersPath, "八 接续实际对话与保存变化");
+    await chapter(charactersPath, "ref-continuity");
     await chapter(manualPath, "6.2 人物意愿与外部可行性");
     // These are text retrieval cues, never relationship-state transitions.
-    if (/记得|想起|煎药|送粥|记起来/.test(playerText)) await chapter(charactersPath, "四 R1 知宥表明自己想起了她");
-    if (/喜欢你|爱你|心悦|心仪/.test(playerText)) await chapter(charactersPath, "五 R2 知宥表明自己如今喜欢她");
-    if (/原计划|停手|报仇|复仇/.test(playerText)) await chapter(charactersPath, "六 R3 自己还要不要执行原计划");
-    if (/活下去|舍不得死|想活/.test(playerText)) await chapter(charactersPath, "七 R4 自己还要不要爱自己的生命");
+    if (/记得|想起|煎药|送粥|记起来/.test(playerText)) await chapter(charactersPath, "ref-r1");
+    if (/喜欢你|爱你|心悦|心仪/.test(playerText)) await chapter(charactersPath, "ref-r2");
+    if (/原计划|停手|报仇|复仇|收手/.test(playerText)) await chapter(charactersPath, "ref-r3");
+    if (/活下去|舍不得死|想活|跟我走|带你走|同行|为什么非|非得是你|刺杀/.test(playerText)) {
+      await chapter(charactersPath, "ref-r4", 1600);
+      const cal = ctx.state.calendar;
+      const date = getStoryMoment(ctx.state).date;
+      const afterAction = Boolean(
+        cal?.milestones.pianpian_original_action_completed ||
+        cal?.milestones.doduo_onset ||
+        ctx.state.ending?.health === "ill_at_risk" ||
+        date.month > 2 ||
+        (date.month === 2 && date.day > 15),
+      );
+      if (!afterAction) {
+        await chapter(charactersPath, "ref-r41", 2200);
+      } else if (cal?.milestones.courtyard_rules_enforced || cal?.milestones.courtyard_guard_tightened || cal?.milestones.pianpian_questioned) {
+        await chapter(charactersPath, "ref-r44", 1600);
+      } else if (ctx.state.ending?.duoduo_news_known || cal?.milestones.doduo_onset) {
+        await chapter(charactersPath, "ref-r43", 1800);
+      } else {
+        await chapter(charactersPath, "ref-r42", 1800);
+      }
+    }
+    if (/配得上|敬重|看重|看轻|轻贱|大事|值得|后悔|花魁/.test(playerText)) {
+      await chapter(charactersPath, "ref-r6", 2000);
+    }
+    if (ctx.state.ending?.phase === "reconciliation") {
+      await chapter(charactersPath, "ref-reconcile", 2200);
+    }
   }
   for (const title of sceneChapters(ctx, playerText)) await chapter(manualPath, title);
   const cgOptions = [...illustrationsForRequest(ctx, playerText)].map(kind => ({ kind, observed: illustrations[kind].observed }));
   if (cgOptions.length) {
-    const source = await index.section(charactersPath, "cg");
+    const source = await index.section(manualPath, "cg");
     const rows = source.text.split(/\r?\n/);
     for (const { kind } of cgOptions) {
       const row = rows.find(line => line.includes("`CG/" + kind.slice(2) + ".png`"));
       if (!row) throw new Error("INVALID_STORY_SOURCE");
-      excerpts.push({ ref: charactersPath + "#" + kind, text: row, truncated: false });
+      excerpts.push({ ref: manualPath + "#" + kind, text: row, truncated: false });
     }
   }
   if (playerText && /原作|条目|台词/.test(playerText)) {
@@ -236,8 +262,10 @@ async function canonicalSource(value: string, sources: NarrativeTrace["sources"]
     const aliases = [title, book + "§" + title, book + "#" + title];
     const section = /^(\d+\.\d+[a-z]?)\s/.exec(title)?.[1];
     if (section) aliases.push(section, book + "§" + section);
-    const reflection = /^[四五六七] (R[1-4]) /.exec(title)?.[1];
-    if (reflection) aliases.push(reflection, book + "§" + reflection);
+    const reflection = /^(?:[四五六七八] (R[1-6])|(R4\.[1-4]))[\s\u3000]/.exec(title);
+    const refTag = reflection?.[1] ?? reflection?.[2];
+    if (refTag) aliases.push(refTag, book + "§" + refTag);
+    if (title.startsWith("七 R4 与 R5 合并")) aliases.push("R5", book + "§R5");
     if (book === "02") aliases.push("[" + title + "]", "条目" + title);
     if (/^第[二三]段 /.test(title) && path === manualPath) aliases.push("00§5.1", "00§5.1 " + title.split(" ")[0]);
     if (/^cg\d\d$/i.test(title)) aliases.push(title.toUpperCase(), book + "§" + title.toUpperCase());

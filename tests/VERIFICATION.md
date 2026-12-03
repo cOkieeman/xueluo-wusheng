@@ -1,5 +1,14 @@
 # Local-First v0.2 验收记录
 
+## 2026-12-04 故事基线 v20.0 升级与 SQLite 迁移 005 验收
+
+2026-12-04 在 Windows、Node 22.x、Vitest 3.2.6 下执行 `npm run check:fixtures`、`npm run typecheck` 和 `npm test`，三条命令均以 0 退出。最终 **36 个文件、455 项全部通过**。工作区包 0.2.0，公开契约 0.3.0，故事基线 **v20.0**（默认加载 `哀鸿·雪落无声_v20.0/`），SQLite 迁移 **005**，存档包格式 1（支持导出 `v20.0` 及兼容导入合法 `v19.0` 历史存档包）。
+
+本次新增并实跑通过：
+- `tests/narrative/sources.test.ts`：校验 `v20.0` 全部 10 个展开文件字节长度与 SHA-256（含更名后的 `01_人物.md` 与迁回手册的 `00_开团与主持手册.md#cg`），验证 `R4.1–R4.4` 分阶段按需检索、`R6` 自我价值检索与结团 `ref-reconcile` 检索。
+- `tests/storage/story-v20-migration.test.ts`（3 项）：基于真实磁盘 SQLite 验证旧版 `v19.0`（schema v4）数据库启动自动执行 `migration005`（外键完好、旧 `operations` 幂等回放与 CG 曝光记录无损继承、触发器继续生效）、拒绝篡改哈希的伪造 `v19.0` 数据库，以及兼容解密升级导入 `v19.0` 加密备份包。
+- 前端与打包验证：`frontend` 执行 `typecheck`、`check:public-boundary`、`pack:win` 与 `build-android-release.ps1` 全部通过，实机校验打包产物内 `v20.0` 原稿 SHA-256 与引擎开局冒烟通过。
+
 ## W4 高级剧情操作与最终复跑
 
 2026-12-03 在 Windows、Node 22.14.0、Vitest 3.2.6 下执行 `npm run check:fixtures`、`npm run typecheck` 和 `npm test`，三条命令均以 0 退出。最终 22 个文件、215 项全部通过。工作区包 0.2.0，公开契约 0.3.0，故事 v19.0，SQLite 迁移 004，存档包格式 1。

@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 export const CONTRACT_VERSION = "0.3.0";
-export const STORY_VERSION = "v19.0";
+export const STORY_VERSION = "v20.0";
+export const LEGACY_STORY_VERSIONS = ["v19.0"] as const;
 const id = z.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/);
 const revision = z.number().int().nonnegative().safe();
 const positive = revision.min(1);
@@ -184,7 +185,7 @@ export const StreamEventSchema = z.strictObject({
 export const CgExposureReceiptSchema = z.strictObject({ cue_id: id });
 
 export const SaveArchiveBundleSchema = z.strictObject({
-  format_version: z.literal(1), story_version: z.literal(STORY_VERSION),
+  format_version: z.literal(1), story_version: z.enum([STORY_VERSION, ...LEGACY_STORY_VERSIONS]),
   checksum: z.string().regex(/^[0-9a-f]{64}$/), payload: z.string().min(1).max(40_000_000).regex(/^[A-Za-z0-9+/=]+$/),
 });
 export const ImportReportSchema = z.discriminatedUnion("ok", [
