@@ -11,6 +11,10 @@ android/
 
 # Local saves, SQLite databases & secrets (NEVER commit)
 .local-data/
+.android-release/
+*.jks
+*.keystore
+keystore.properties
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm

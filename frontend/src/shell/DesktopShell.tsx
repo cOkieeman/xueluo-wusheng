@@ -192,8 +192,9 @@ export function DesktopShell({ session }: DesktopShellProps) {
             manifest={manifest}
             cues={session.cues}
             trackId={snapshot?.active_stage.bgm_asset_id ?? 'bgm_default'}
-            trackTitle={snapshot?.active_stage.bgm_title ?? '早春静雪'}
+            trackTitle={snapshot?.active_stage.bgm_title ?? null}
             sceneLocation={snapshot?.scene.location_label ?? null}
+            endingPhase={snapshot?.ending?.phase ?? null}
             playing={session.audioPlaying}
             muted={prefs.audioMuted}
             volume={prefs.audioVolume}
@@ -382,6 +383,10 @@ export function DesktopShell({ session }: DesktopShellProps) {
                   busy={busy}
                   isVisible={section === 'play'}
                   isGenerating={session.isGenerating}
+                  generationStage={session.generationStage}
+                  typewriterReveal={prefs.typewriterReveal && !prefs.reducedMotion}
+                  needsModelConfig={isRealEngine && !isLocalApiReady}
+                  onOpenModelSettings={() => setSection('settings')}
                   pendingUserInput={session.pendingUserInput}
                   onConfirmIntro={() => void session.dispatchCommand('confirm_intro')}
                   onSkipIntro={() => void session.dispatchCommand('skip_intro')}

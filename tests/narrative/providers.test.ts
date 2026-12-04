@@ -548,4 +548,21 @@ describe("model proposal parsing", () => {
   ])("rejects %s", async (_label, result, target?: string) => {
     await expect(propose(result!, target === "writer" ? "writer" : "extractor")).rejects.toMatchObject({ code: "INVALID_PROPOSAL" });
   });
+
+  it("routes Stage 2 extraction to optional extractor_model and reports live generation stages", async () => {
+    const http = replies(writerJson, json);
+    const secrets = secretStore();
+    const models = createModelService(http, secrets);
+    const saved = await models.save({ ...config("openai_compatible"), model: "writer-pro", extractor_model: "extractor-flash" }, null);
+    expect(saved.extractor_model).toBe("extractor-flash");
+    const stages: string[] = [];
+    const narrator = createModelNarrator(models, index, async () => saved);
+    await expect(narrator.propose(ctx, undefined, undefined, stage => stages.push(stage))).resolves.toEqual(sourced);
+    expect(stages).toEqual(["writing", "extracting"]);
+    const sentModels = http.request.mock.calls.map(([req]) => (JSON.parse(req.body!) as { model: string }).model);
+    expect(sentModels).toEqual(["writer-pro", "extractor-flash"]);
+
+    const cleared = await models.save({ ...config("openai_compatible"), model: "writer-pro", extractor_model: null }, saved);
+    expect(cleared.extractor_model).toBeUndefined();
+  });
 });

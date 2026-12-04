@@ -1,5 +1,18 @@
 # Local-First v0.2 验收记录
 
+## 2026-12-04 v0.5.0 P0–P3 升级与真模型实跑验收
+
+2026-12-04 在 Windows、Node 22.x、Vitest 3.2.6 下执行 `npm run check:fixtures`、`npm run typecheck` 和 `npm test`，三条命令均以 0 退出。最终 **36 个文件、456 项全部通过**。故事基线 **v20.0**，SQLite 迁移 **005**，公开契约 **0.3.0**（向后兼容新增可选 `StreamEvent.stage` 与 `ModelSettings.extractor_model`）。
+
+本次新增并实跑通过：
+- `tests/narrative/sources.test.ts`：校验 `v20.0` 全部 `ref-r1`–`ref-r6`、`ref-r41`–`ref-r44`、`ref-continuity`、`ref-vitality`、`ref-reconcile`、火德观 `#lin`（老林头运行附件）、`6.3 关键交谈怎样继续` 与 `三、气口：在哪里把这一轮交给玩家` 完整入文且**零截断**。
+- `tests/narrative/providers.test.ts`：新增双模型分流（`extractor_model` 独立路由至 Stage 2 填表/纠错）与 `onStage`（`writing` → `extracting` → `repairing`）阶段回调断言。
+- **真实供应商（`glm-4.7`）+ 真实磁盘 SQLite `v20.0` 端到端实跑**（三段核心情景）：
+  - 永定门外偷听教学：`15.3s` 停于 `needs_character_setup`，实时回调 `writing → extracting → repairing`，自愈一次 `$.events` 格式偏差；
+  - S02 偏院重逢（`R1/R2/R4/R6` + 气口）：`18.1s` 零重试提交（`writing → extracting`），零泄漏且自然停笔于 `npc_question_pending`；
+  - S03 隔墙未知声源 + 老林头 `#lin`：`10.9s` 捕获并自愈一次 `Knowledge lacks a source` 越权，匿名隔离零泄漏（`leakedName=false`、`leakedFace=false`）。
+- **双端与双签名包实测**：`frontend` `typecheck` / `check:public-boundary` / `vite build` 零错误；Windows `雪落无声_0.5.0_绿色便携版.exe` 与 Android 双包（`Android_debug.apk`、`Android_release.apk`，`versionCode=500`，`apksigner` v1+v2 均验证通过）逐字节校验含 3 份 `v20.0` 原稿、11 张 WebP 背景、10 轨 OGG 音效与新引擎特性。
+
 ## 2026-12-04 故事基线 v20.0 升级与 SQLite 迁移 005 验收
 
 2026-12-04 在 Windows、Node 22.x、Vitest 3.2.6 下执行 `npm run check:fixtures`、`npm run typecheck` 和 `npm test`，三条命令均以 0 退出。最终 **36 个文件、455 项全部通过**。工作区包 0.2.0，公开契约 0.3.0，故事基线 **v20.0**（默认加载 `哀鸿·雪落无声_v20.0/`），SQLite 迁移 **005**，存档包格式 1（支持导出 `v20.0` 及兼容导入合法 `v19.0` 历史存档包）。

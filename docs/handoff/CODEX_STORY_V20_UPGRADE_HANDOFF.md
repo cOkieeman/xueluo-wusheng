@@ -153,3 +153,23 @@ Codex 交付并通过测试后，前端组将立即完成以下对齐并发布�
 - 根目录：`npm run check:fixtures`（0）、`npm run typecheck`（0）、`npm test`（**36 files / 455 tests passed**）。
 - 前端：`npm run typecheck`（0）、`npm run check:public-boundary`（0 leaks）、`npm run pack:win`（`雪落无声_0.4.0_绿色便携版.exe` + 引擎冒烟通过）、`build-android-release.ps1`（`雪落无声_0.4.0_Android_debug.apk`，`versionCode=400`，`apksigner` v1+v2 通过，APK 内 3 份 `v20.0` 原稿 SHA-256 100% 匹配）。
 
+---
+
+## 5. `v0.5.0` 增补台账（2026-12-04 · P0–P3 叙事解放、双模型分流与真模型验收）
+
+> 本节记录 `v0.5.0` 在 `packages/` 与 `tests/` 内的所有增量修改，均保持公开契约向后兼容，便于 Codex 后续衔接零冲突。
+
+### 5.1 `packages/` 与 `tests/` 变更明细
+- `packages/contracts/src/public.ts`：`StreamEventSchema` 新增可选 `stage?: "writing" | "extracting" | "repairing"`；`ModelSettingsSchema` / `SaveModelConfigInputSchema` 新增可选 `extractor_model`（支持 `null` 清除）。
+- `packages/contracts/src/internal.ts`：导出 `GenerationStage`；`Narrator.propose` 新增可选第 4 参 `onStage?: (stage: GenerationStage) => void`。
+- `packages/engine/src/providers/index.ts`：`normalize()` / `userInput()` / `generate(..., role: "writer" | "extractor" = "writer")` 支持可选双模型分流，未填写 `extractor_model` 时行为与原版完全一致。
+- `packages/engine/src/narrative/index.ts`：解除 `v20.0` 全部 `ref-r1`–`ref-r6`、`ref-r41`–`ref-r44`、`ref-continuity`、`ref-reconcile` 与 `sceneChapters` 截断；新增注入 `三、气口：在哪里把这一轮交给玩家`、`6.3 关键交谈怎样继续`、`ref-vitality` 与 `01_人物.md#lin`（老林头运行附件，带 `loadedRefs` 去重）；滚动历史窗口由 `7,000` 扩至 `10,000` 字；接入 `onStage` 阶段回调与 `writer`/`extractor` 双模型路由。
+- `packages/engine/src/narrative/writer.ts`：`知宥已知事实` 由 `24` 条扩至 `40` 条，新增零剧透 `establishedSummary(state)`（「前情纪要」）。
+- `packages/engine/src/runtime/jobs.ts`：新增瞬时内存进度广播 `notifyStage(claim, stage)`（不写入 `xl_outbox`、不推进游标、不影响崩溃恢复与幂等重放）。
+- `tests/narrative/sources.test.ts` & `tests/narrative/providers.test.ts`：新增零截断校验、`#lin`/`6.3`/`三、气口` 检索覆盖，以及双模型分流与 `onStage` 回调回归测试。
+
+### 5.2 验收结果
+- 根目录：`npm run check:fixtures`（0）、`npm run typecheck`（0）、`npm test`（**36 files / 456 tests passed**）。
+- 真模型（`glm-4.7`）实跑 3 段 `v20.0` 场景（永定门外教学、S02 偏院 R1/R2/R4/R6 + 气口、S03 隔墙未知声源 + 老林头 `#lin`）全部通过，完整验收细节见 [tests/VERIFICATION.md](../../tests/VERIFICATION.md)。
+
+

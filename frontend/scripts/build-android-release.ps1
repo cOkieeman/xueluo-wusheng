@@ -107,9 +107,9 @@ Push-Location (Join-Path $buildRoot 'android')
 try {
   if ($BuildType -eq 'release') {
     .\gradlew.bat assembleRelease --no-daemon
-    $srcApk = Join-Path $frontendDir 'android\app\build\outputs\apk\release\app-release-unsigned.apk'
+    $srcApk = Join-Path $frontendDir 'android\app\build\outputs\apk\release\app-release.apk'
     if (-not (Test-Path $srcApk)) {
-      $srcApk = Join-Path $frontendDir 'android\app\build\outputs\apk\release\app-release.apk'
+      $srcApk = Join-Path $frontendDir 'android\app\build\outputs\apk\release\app-release-unsigned.apk'
     }
   } else {
     .\gradlew.bat assembleDebug --no-daemon

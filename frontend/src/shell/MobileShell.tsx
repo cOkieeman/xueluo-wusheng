@@ -144,8 +144,9 @@ export function MobileShell({ session }: MobileShellProps) {
               manifest={manifest}
               cues={session.cues}
               trackId={snapshot?.active_stage.bgm_asset_id ?? 'bgm_default'}
-              trackTitle={snapshot?.active_stage.bgm_title ?? '静雪'}
+              trackTitle={snapshot?.active_stage.bgm_title ?? null}
               sceneLocation={snapshot?.scene.location_label ?? null}
+              endingPhase={snapshot?.ending?.phase ?? null}
               playing={session.audioPlaying}
               muted={prefs.audioMuted}
               volume={prefs.audioVolume}
@@ -206,8 +207,9 @@ export function MobileShell({ session }: MobileShellProps) {
               manifest={manifest}
               cues={session.cues}
               trackId={snapshot?.active_stage.bgm_asset_id ?? 'bgm_default'}
-              trackTitle={snapshot?.active_stage.bgm_title ?? '静雪'}
+              trackTitle={snapshot?.active_stage.bgm_title ?? null}
               sceneLocation={snapshot?.scene.location_label ?? null}
+              endingPhase={snapshot?.ending?.phase ?? null}
               playing={session.audioPlaying}
               muted={prefs.audioMuted}
               volume={prefs.audioVolume}
@@ -317,6 +319,14 @@ export function MobileShell({ session }: MobileShellProps) {
                 busy={busy}
                 isVisible={isPlay && !hideUi}
                 isGenerating={session.isGenerating}
+                generationStage={session.generationStage}
+                typewriterReveal={prefs.typewriterReveal && !prefs.reducedMotion}
+                needsModelConfig={
+                  session.engineKind === 'real_local_engine' &&
+                  !session.builtinModel.available &&
+                  !session.modelConfig?.has_api_key
+                }
+                onOpenModelSettings={() => navigate('settings')}
                 pendingUserInput={session.pendingUserInput}
                 onConfirmIntro={() => void session.dispatchCommand('confirm_intro')}
                 onSkipIntro={() => void session.dispatchCommand('skip_intro')}

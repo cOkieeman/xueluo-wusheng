@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { getCachedAsset, type PublicAssetManifest } from '../contracts/assetManifest';
 import type { PresentationCue } from '../contracts/public';
-import { IconChevronLeft, IconChevronRight, IconClose } from '../design/icons';
+import { IconChevronLeft, IconChevronRight, IconClose, IconDownload } from '../design/icons';
+import { exportImageAsset } from '../platform/fileExport';
 import { audioEngine } from './audioEngine';
 import './presentation.css';
 
@@ -12,6 +13,7 @@ interface CgCurtainProps {
   galleryAssetIds?: string[];
   onSelectGalleryAsset?: (assetId: string) => void;
   onDisplayed?: (cue: PresentationCue) => void;
+  onNotify?: (msg: string) => void;
   onClose: () => void;
 }
 
@@ -29,6 +31,7 @@ export function CgCurtain({
   galleryAssetIds = [],
   onSelectGalleryAsset,
   onDisplayed,
+  onNotify,
   onClose
 }: CgCurtainProps) {
   const assetId = cue?.asset_id ?? galleryAssetId ?? null;
@@ -37,6 +40,28 @@ export function CgCurtain({
   const reportedRef = useRef<string | null>(null);
   const touchStartXRef = useRef<number | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [savingImage, setSavingImage] = useState(false);
+
+  const handleSaveArtwork = async () => {
+    if (!asset || savingImage) return;
+    setSavingImage(true);
+    try {
+      const ext = asset.url.endsWith('.png') ? 'png' : 'webp';
+      const res = await exportImageAsset({
+        title: '保存画卷',
+        defaultName: `雪落无声_画卷_${Date.now().toString(36)}.${ext}`,
+        imageUrl: asset.url,
+        mimeType: ext === 'png' ? 'image/png' : 'image/webp'
+      });
+      if (res.saved) {
+        onNotify?.('画卷已保存');
+      } else if (!res.canceled && res.message) {
+        onNotify?.(res.message);
+      }
+    } finally {
+      setSavingImage(false);
+    }
+  };
 
   const isGalleryNav = !cue && Boolean(galleryAssetId) && galleryAssetIds.length > 1 && Boolean(onSelectGalleryAsset);
   const currentIndex = isGalleryNav && galleryAssetId ? galleryAssetIds.indexOf(galleryAssetId) : -1;
@@ -152,6 +177,19 @@ export function CgCurtain({
         <button type="button" className="cg-close-btn" onClick={onClose}>
           <IconClose size={15} />
           <span>{cue ? '收起画卷 · 回到正文' : '关闭预览'}</span>
+        </button>
+
+        <button
+          type="button"
+          className="cg-nav-btn"
+          disabled={savingImage || !loaded}
+          onClick={() => void handleSaveArtwork()}
+          aria-label="保存画卷"
+          title="保存画卷到本地"
+          style={{ width: 'auto', padding: '0 12px', gap: 5, fontSize: 12.5 }}
+        >
+          <IconDownload size={14} />
+          <span>{savingImage ? '保存中…' : '保存'}</span>
         </button>
 
         {isGalleryNav && (

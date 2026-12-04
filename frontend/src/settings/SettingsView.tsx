@@ -12,6 +12,7 @@ import {
   IconUpload
 } from '../design/icons';
 import { getDesktopBridge } from '../platform/desktopWindow';
+import { exportTextFile } from '../platform/fileExport';
 import { usePreserveScroll } from '../platform/usePreserveScroll';
 import type { GameSessionController } from '../session/useGameSession';
 import '../play/play.css';
@@ -125,6 +126,7 @@ export function SettingsView({ session, active = true }: SettingsViewProps) {
   );
   const [baseUrl, setBaseUrl] = useState(modelConfig?.base_url ?? 'https://api.deepseek.com/v1');
   const [modelId, setModelId] = useState(modelConfig?.model_id ?? 'deepseek-chat');
+  const [extractorModelId, setExtractorModelId] = useState(modelConfig?.extractor_model_id ?? '');
   const [temperature, setTemperature] = useState(modelConfig?.temperature ?? 0.7);
   const [maxTokens, setMaxTokens] = useState(modelConfig?.max_tokens ?? 4096);
   const [timeoutSeconds, setTimeoutSeconds] = useState(modelConfig?.timeout_seconds ?? 45);
@@ -161,6 +163,7 @@ export function SettingsView({ session, active = true }: SettingsViewProps) {
     setProvider(modelConfig.provider);
     setBaseUrl(modelConfig.base_url);
     setModelId(modelConfig.model_id);
+    setExtractorModelId(modelConfig.extractor_model_id ?? '');
     setTemperature(modelConfig.temperature ?? 0.7);
     setMaxTokens(modelConfig.max_tokens ?? 4096);
     setTimeoutSeconds(modelConfig.timeout_seconds ?? 45);
@@ -209,6 +212,7 @@ export function SettingsView({ session, active = true }: SettingsViewProps) {
       provider,
       base_url: baseUrl,
       model_id: modelId,
+      extractor_model_id: extractorModelId.trim() || null,
       api_key: apiKeyInput.trim() || undefined,
       temperature,
       max_tokens: maxTokens,
@@ -324,26 +328,18 @@ export function SettingsView({ session, active = true }: SettingsViewProps) {
     const json = await session.exportArchiveJson(archivePassphrase);
     if (!json) return;
     const defaultName = `雪落无声_存档_${new Date().toISOString().slice(0, 10)}.json`;
-    if (desktop?.files) {
-      const res = await desktop.files.saveText({
-        title: '导出存档文件',
-        defaultName,
-        content: json,
-        filters: [{ name: '雪落无声存档 (JSON)', extensions: ['json'] }]
-      });
-      if (!res.canceled) {
-        session.showToast('存档文件已导出');
-      }
-      return;
+    const res = await exportTextFile({
+      title: '导出存档文件',
+      defaultName,
+      mimeType: 'application/json',
+      content: json,
+      filters: [{ name: '雪落无声存档 (JSON)', extensions: ['json'] }]
+    });
+    if (res.saved) {
+      session.showToast(res.message || '存档文件已导出');
+    } else if (!res.canceled && res.message) {
+      session.showToast(res.message);
     }
-    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = defaultName;
-    a.click();
-    URL.revokeObjectURL(url);
-    session.showToast('存档文件已导出');
   };
 
   const handleImportClick = async () => {
@@ -674,7 +670,27 @@ export function SettingsView({ session, active = true }: SettingsViewProps) {
                 }}
               >
                 高级参数 · 温度 {temperature.toFixed(1)} · 上限 {maxTokens} · 超时 {timeoutSeconds}s
+                {extractorModelId.trim() ? ` · 双模型提速` : ''}
               </summary>
+              <div style={{ padding: '4px 18px 8px' }}>
+                <div className="form-field">
+                  <label className="form-label" htmlFor="api-extractor-model">
+                    提速填表模型（选填 · 双模型分流）
+                  </label>
+                  <input
+                    id="api-extractor-model"
+                    type="text"
+                    className="mac-input"
+                    value={extractorModelId}
+                    onChange={(e) => setExtractorModelId(e.target.value)}
+                    placeholder="留空则与正文共用主模型（例：glm-4.7-flash / gpt-4o-mini）"
+                    autoComplete="off"
+                  />
+                  <span className="mac-row-desc" style={{ marginTop: 4 }}>
+                    同接口轻量模型专跑后台状态提取，可降低每回合 35%–50% 等待时间与费用。
+                  </span>
+                </div>
+              </div>
               <div className="form-grid-2" style={{ paddingTop: 4 }}>
                 <div className="form-field">
                   <label className="form-label tabular" htmlFor="api-temp">
@@ -861,6 +877,26 @@ export function SettingsView({ session, active = true }: SettingsViewProps) {
                 }}
                 aria-label="音频音量"
               />
+            </div>
+
+            <div className="mac-row">
+              <span className="mac-row-label">显文</span>
+              <div className="segmented-control">
+                <button
+                  type="button"
+                  className={`segmented-btn ${prefs.typewriterReveal ? 'is-active' : ''}`}
+                  onClick={() => updatePrefs({ typewriterReveal: true })}
+                >
+                  墨韵逐句
+                </button>
+                <button
+                  type="button"
+                  className={`segmented-btn ${!prefs.typewriterReveal ? 'is-active' : ''}`}
+                  onClick={() => updatePrefs({ typewriterReveal: false })}
+                >
+                  即刻全显
+                </button>
+              </div>
             </div>
 
             <div className="mac-row">
@@ -1098,7 +1134,7 @@ export function SettingsView({ session, active = true }: SettingsViewProps) {
             padding: '4px 0 8px'
           }}
         >
-          哀鸿 · 雪落无声 v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.4.0'} · 故事基线 v20.0
+          哀鸿 · 雪落无声 v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.5.0'} · 故事基线 v20.0
         </div>
       </div>
     </div>

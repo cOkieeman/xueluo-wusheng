@@ -1,5 +1,5 @@
 {
-  "manifest_version": "0.2.0",
+  "manifest_version": "0.5.0",
   "story_version": "v20.0",
   "note": "Public technical asset manifest. Contains no private trigger conditions, GM notes, or source paths.",
   "assets": {
@@ -339,6 +339,182 @@
       "label_hidden": true,
       "is_temporary_demo": false,
       "version": "v20.0"
+    },
+    "bg_pox_temple": {
+      "asset_id": "bg_pox_temple",
+      "kind": "background",
+      "url": "./media/v0.1/bg_pox_temple.webp",
+      "width": 1920,
+      "height": 1080,
+      "orientation": "landscape",
+      "focal_x": 0.5,
+      "focal_y": 0.48,
+      "is_temporary_demo": true,
+      "version": "demo-v0.2"
+    },
+    "bg_huode_temple": {
+      "asset_id": "bg_huode_temple",
+      "kind": "background",
+      "url": "./media/v0.1/bg_huode_temple.webp",
+      "width": 1920,
+      "height": 1080,
+      "orientation": "landscape",
+      "focal_x": 0.5,
+      "focal_y": 0.46,
+      "is_temporary_demo": true,
+      "version": "demo-v0.2"
+    },
+    "bg_observation_ward": {
+      "asset_id": "bg_observation_ward",
+      "kind": "background",
+      "url": "./media/v0.1/bg_observation_ward.webp",
+      "width": 1920,
+      "height": 1080,
+      "orientation": "landscape",
+      "focal_x": 0.5,
+      "focal_y": 0.48,
+      "is_temporary_demo": true,
+      "version": "demo-v0.2"
+    },
+    "bg_city_street": {
+      "asset_id": "bg_city_street",
+      "kind": "background",
+      "url": "./media/v0.1/bg_city_street.webp",
+      "width": 1920,
+      "height": 1080,
+      "orientation": "landscape",
+      "focal_x": 0.5,
+      "focal_y": 0.45,
+      "is_temporary_demo": true,
+      "version": "demo-v0.2"
+    },
+    "bg_prince_residence": {
+      "asset_id": "bg_prince_residence",
+      "kind": "background",
+      "url": "./media/v0.1/bg_prince_residence.webp",
+      "width": 1920,
+      "height": 1080,
+      "orientation": "landscape",
+      "focal_x": 0.5,
+      "focal_y": 0.44,
+      "is_temporary_demo": true,
+      "version": "demo-v0.2"
+    },
+    "bg_grooming_room": {
+      "asset_id": "bg_grooming_room",
+      "kind": "background",
+      "url": "./media/v0.1/bg_grooming_room.webp",
+      "width": 1920,
+      "height": 1080,
+      "orientation": "landscape",
+      "focal_x": 0.5,
+      "focal_y": 0.48,
+      "is_temporary_demo": true,
+      "version": "demo-v0.2"
+    },
+    "bg_outside_beijing": {
+      "asset_id": "bg_outside_beijing",
+      "kind": "background",
+      "url": "./media/v0.1/bg_outside_beijing.webp",
+      "width": 1920,
+      "height": 1080,
+      "orientation": "landscape",
+      "focal_x": 0.5,
+      "focal_y": 0.42,
+      "is_temporary_demo": true,
+      "version": "demo-v0.2"
+    },
+    "bg_river_ferry": {
+      "asset_id": "bg_river_ferry",
+      "kind": "background",
+      "url": "./media/v0.1/bg_river_ferry.webp",
+      "width": 1920,
+      "height": 1080,
+      "orientation": "landscape",
+      "focal_x": 0.5,
+      "focal_y": 0.44,
+      "is_temporary_demo": true,
+      "version": "demo-v0.2"
+    },
+    "bgm_winter_snow": {
+      "asset_id": "bgm_winter_snow",
+      "kind": "bgm",
+      "url": "./media/v0.1/audio/bgm_winter_snow.ogg",
+      "title": "早春静雪",
+      "is_temporary_demo": false,
+      "version": "v0.5.0"
+    },
+    "bgm_courtyard_whisper": {
+      "asset_id": "bgm_courtyard_whisper",
+      "kind": "bgm",
+      "url": "./media/v0.1/audio/bgm_courtyard_whisper.ogg",
+      "title": "偏院低语",
+      "is_temporary_demo": false,
+      "version": "v0.5.0"
+    },
+    "bgm_spring_thaw": {
+      "asset_id": "bgm_spring_thaw",
+      "kind": "bgm",
+      "url": "./media/v0.1/audio/bgm_spring_thaw.ogg",
+      "title": "融冰南归",
+      "is_temporary_demo": false,
+      "version": "v0.5.0"
+    },
+    "amb_winter_wind": {
+      "asset_id": "amb_winter_wind",
+      "kind": "ambience",
+      "url": "./media/v0.1/audio/amb_winter_wind.ogg",
+      "title": "寒风轻雪",
+      "is_temporary_demo": false,
+      "version": "v0.5.0"
+    },
+    "amb_indoor_hearth": {
+      "asset_id": "amb_indoor_hearth",
+      "kind": "ambience",
+      "url": "./media/v0.1/audio/amb_indoor_hearth.ogg",
+      "title": "炭炉静夜",
+      "is_temporary_demo": false,
+      "version": "v0.5.0"
+    },
+    "sfx_dice_roll": {
+      "asset_id": "sfx_dice_roll",
+      "kind": "sfx",
+      "url": "./media/v0.1/audio/sfx_dice_roll.ogg",
+      "title": "骨筹掷骰",
+      "is_temporary_demo": false,
+      "version": "v0.5.0"
+    },
+    "sfx_check_pass": {
+      "asset_id": "sfx_check_pass",
+      "kind": "sfx",
+      "url": "./media/v0.1/audio/sfx_check_pass.ogg",
+      "title": "玉磬清鸣",
+      "is_temporary_demo": false,
+      "version": "v0.5.0"
+    },
+    "sfx_check_fail": {
+      "asset_id": "sfx_check_fail",
+      "kind": "sfx",
+      "url": "./media/v0.1/audio/sfx_check_fail.ogg",
+      "title": "木铎轻叩",
+      "is_temporary_demo": false,
+      "version": "v0.5.0"
+    },
+    "sfx_cg_unveil": {
+      "asset_id": "sfx_cg_unveil",
+      "kind": "sfx",
+      "url": "./media/v0.1/audio/sfx_cg_unveil.ogg",
+      "title": "展卷清音",
+      "is_temporary_demo": false,
+      "version": "v0.5.0"
+    },
+    "sfx_scene_shift": {
+      "asset_id": "sfx_scene_shift",
+      "kind": "sfx",
+      "url": "./media/v0.1/audio/sfx_scene_shift.ogg",
+      "title": "翻卷移景",
+      "is_temporary_demo": false,
+      "version": "v0.5.0"
     }
   }
 }

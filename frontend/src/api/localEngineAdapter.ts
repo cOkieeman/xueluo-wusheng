@@ -152,6 +152,7 @@ interface CodexStreamEvent {
   session_revision: number;
   type: 'turn_status' | 'turn_committed' | 'branch_changed' | 'cg_exposed';
   phase: PlayerSnapshot['turn_phase'] | null;
+  stage?: 'writing' | 'extracting' | 'repairing';
 }
 
 interface RpcResponse<T> {
@@ -673,7 +674,8 @@ export class LocalEngineBridgeRuntime implements GameRuntimePort {
         branch_id: raw.branch_id,
         turn_id: raw.turn_id,
         event_type: typeMap[raw.type],
-        phase: raw.phase
+        phase: raw.phase,
+        ...(raw.stage ? { stage: raw.stage } : {})
       });
     };
 
@@ -793,6 +795,7 @@ export class LocalEngineBridgeRuntime implements GameRuntimePort {
       provider: PublicModelConfig['provider'];
       base_url: string;
       model: string;
+      extractor_model?: string;
       has_api_key: boolean;
       timeout_seconds?: number;
     }>('getModelConfig');
@@ -800,6 +803,7 @@ export class LocalEngineBridgeRuntime implements GameRuntimePort {
       provider: cfg.provider,
       base_url: cfg.base_url,
       model_id: cfg.model,
+      extractor_model_id: cfg.extractor_model,
       has_api_key: cfg.has_api_key,
       masked_key_hint: cfg.has_api_key ? '已加密存放在本地安全存储' : '未配置密钥',
       temperature: 0.7,
@@ -811,10 +815,17 @@ export class LocalEngineBridgeRuntime implements GameRuntimePort {
 
   async saveModelConfig(input: SaveModelConfigInput): Promise<PublicModelConfig> {
     const safeTimeout = Math.max(15, Math.min(180, Math.round(Number(input.timeout_seconds) || 45)));
+    const rawExtractor =
+      input.extractor_model_id === undefined
+        ? undefined
+        : input.extractor_model_id === null || !input.extractor_model_id.trim()
+          ? null
+          : input.extractor_model_id.trim();
     const wire = {
       provider: input.provider,
       base_url: input.base_url.trim(),
       model: input.model_id.trim(),
+      ...(rawExtractor !== undefined ? { extractor_model: rawExtractor } : {}),
       timeout_seconds: safeTimeout,
       ...(input.clear_api_key
         ? { api_key: null }
@@ -826,6 +837,7 @@ export class LocalEngineBridgeRuntime implements GameRuntimePort {
       provider: PublicModelConfig['provider'];
       base_url: string;
       model: string;
+      extractor_model?: string;
       has_api_key: boolean;
       timeout_seconds?: number;
     }>('saveModelConfig', [wire]);
@@ -833,6 +845,7 @@ export class LocalEngineBridgeRuntime implements GameRuntimePort {
       provider: saved.provider,
       base_url: saved.base_url,
       model_id: saved.model,
+      extractor_model_id: saved.extractor_model,
       has_api_key: saved.has_api_key,
       masked_key_hint: saved.has_api_key ? '已加密存放在本地安全存储' : '未配置密钥',
       temperature: input.temperature,

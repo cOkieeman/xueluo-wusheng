@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react';
+import type { GenerationStage } from '../contracts/public';
 import { IconStop } from '../design/icons';
 
-function getThinkingLabel(sec: number): string {
+function getThinkingLabel(stage: GenerationStage | null | undefined, sec: number): string {
+  if (stage === 'repairing') return '正在复核场景边界';
+  if (stage === 'extracting') return '正文已成，整理本回记录';
+  if (stage === 'writing') {
+    return sec >= 10 ? '仍在执笔行文，请稍候' : '正在执笔行文';
+  }
   if (sec >= 15) return '仍在落笔，请稍候';
   if (sec >= 6) return '正在斟酌行文';
   return '正在落笔';
@@ -9,6 +15,7 @@ function getThinkingLabel(sec: number): string {
 
 interface InkThinkingStripProps {
   startedAt?: number;
+  stage?: GenerationStage | null;
   onStopGeneration?: () => void;
 }
 
@@ -16,7 +23,7 @@ interface InkThinkingStripProps {
  * Self-contained waiting indicator so its 1-second timer never triggers
  * re-renders across the full NovelReader story block list.
  */
-export function InkThinkingStrip({ startedAt, onStopGeneration }: InkThinkingStripProps) {
+export function InkThinkingStrip({ startedAt, stage, onStopGeneration }: InkThinkingStripProps) {
   const [elapsedSec, setElapsedSec] = useState(0);
 
   useEffect(() => {
@@ -36,7 +43,7 @@ export function InkThinkingStrip({ startedAt, onStopGeneration }: InkThinkingStr
           <i />
           <i />
         </span>
-        <span className="ink-thinking-label">{getThinkingLabel(elapsedSec)}</span>
+        <span className="ink-thinking-label">{getThinkingLabel(stage, elapsedSec)}</span>
         {elapsedSec > 0 && <span className="ink-thinking-time tabular">{elapsedSec}s</span>}
       </div>
       {onStopGeneration && (

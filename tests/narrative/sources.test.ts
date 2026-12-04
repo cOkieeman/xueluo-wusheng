@@ -89,7 +89,8 @@ describe("v20.0 author materials", () => {
       text: "我记得你为我送粥，我喜欢你。我盼你停手，想和你一起活下去。我觉得你本来就值得敬重。这需要判定吗？",
     } };
     const courtyard = [...common, [charactersPath, "一 1649年的起点"], [charactersPath, "表达、停点和再接话"],
-      [charactersPath, "ref-continuity"], [manualPath, "6.2 人物意愿与外部可行性"],
+      [charactersPath, "三、气口：在哪里把这一轮交给玩家"], [charactersPath, "ref-continuity"],
+      [manualPath, "6.2 人物意愿与外部可行性"], [manualPath, "6.3 关键交谈怎样继续"],
       [charactersPath, "ref-r1"], [charactersPath, "ref-r2"],
       [charactersPath, "ref-r3"], [charactersPath, "ref-r4"], [charactersPath, "ref-r42"],
       [charactersPath, "ref-r6"],
@@ -116,19 +117,20 @@ describe("v20.0 author materials", () => {
     };
 
     const preAction = await buildStoryContext(index, makeCtx({ clock: storyMoment(2, 14, 14), milestones: {} }));
-    expect(preAction.trace.sources.some(s => s.ref.includes("R4.1"))).toBe(true);
+    expect(preAction.trace.sources.some(s => s.ref.includes("R4.1") && !s.truncated)).toBe(true);
+    expect(preAction.writer.user).toContain("她终于听见了");
 
     const waitingNews = await buildStoryContext(index, makeCtx({
       clock: storyMoment(2, 20, 14),
       milestones: { pianpian_original_action_completed: storyMoment(2, 15, 20) },
     }));
-    expect(waitingNews.trace.sources.some(s => s.ref.includes("R4.2"))).toBe(true);
+    expect(waitingNews.trace.sources.some(s => s.ref.includes("R4.2") && !s.truncated)).toBe(true);
 
     const heardIllness = await buildStoryContext(index, makeCtx({
       clock: storyMoment(3, 8, 14),
       milestones: { pianpian_original_action_completed: storyMoment(2, 15, 20), doduo_onset: storyMoment(3, 6, 8) },
     }));
-    expect(heardIllness.trace.sources.some(s => s.ref.includes("R4.3"))).toBe(true);
+    expect(heardIllness.trace.sources.some(s => s.ref.includes("R4.3") && !s.truncated)).toBe(true);
 
     const tightened = await buildStoryContext(index, makeCtx({
       clock: storyMoment(3, 14, 14),
@@ -138,14 +140,20 @@ describe("v20.0 author materials", () => {
         courtyard_rules_enforced: storyMoment(3, 14, 7),
       },
     }));
-    expect(tightened.trace.sources.some(s => s.ref.includes("R4.4"))).toBe(true);
+    expect(tightened.trace.sources.some(s => s.ref.includes("R4.4") && !s.truncated)).toBe(true);
 
     const reconcile = await buildStoryContext(index, makeCtx({ clock: storyMoment(3, 20, 14), milestones: {} }, {
       health: "risk_resolved", left_estate: true, departed_via: "gate", together: true, zhiyou_alive: true,
       duoduo: "illness", duoduo_news_known: true, closure_ready: true, safe_reunion: true,
       reconciliation: "unspoken", reconciliation_notes: [], outcome: "HE", phase: "reconciliation",
     }));
-    expect(reconcile.trace.sources.some(s => s.ref.includes("十一 融化坚冰与和解"))).toBe(true);
+    expect(reconcile.trace.sources.some(s => s.ref.includes("十一 融化坚冰与和解") && !s.truncated)).toBe(true);
+    expect(reconcile.trace.sources.some(s => s.ref.includes("十 生命力逐渐回来后的简要提示") && !s.truncated)).toBe(true);
+
+    const oldLin = context("S02");
+    oldLin.command = { ...oldLin.command, command_type: "player_action", payload: { text: "我去火德观找老林头问问香囊的事。" } };
+    const linPrompt = await buildStoryContext(index, oldLin);
+    expect(linPrompt.trace.sources.some(s => s.ref.includes("老林头运行附件") && !s.truncated)).toBe(true);
   });
   it.each([
     "我强装镇定，支撑自己没有发热的迹象，往官差那里走",

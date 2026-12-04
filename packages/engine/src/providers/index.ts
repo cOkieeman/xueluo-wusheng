@@ -7,6 +7,7 @@ import type { HttpTransport, SecretStore } from "@xueluo/contracts/ports";
 import { summarizeZodIssues } from "../narrative/diagnostics.js";
 
 export type ModelSettings = Omit<PublicModelConfig, "has_api_key">;
+type ModelSettingsInput = Omit<ModelSettings, "extractor_model"> & { extractor_model?: string | null };
 const defaults: ModelSettings = { provider: "openai_compatible", base_url: "https://api.openai.com/v1", model: "gpt-4o-mini" };
 const explanations = {
   MODEL_NOT_CONFIGURED: "请先填写模型地址、模型名和 API Key。",
@@ -31,16 +32,24 @@ export class ModelError extends Error {
   }
 }
 
-function normalize(input: ModelSettings): ModelSettings {
+function normalize(input: ModelSettingsInput): ModelSettings {
+  const rawExtractor = typeof input.extractor_model === "string" ? input.extractor_model.trim() : undefined;
+  const extractorModel = rawExtractor ? rawExtractor : undefined;
   const parsed = SaveModelConfigInputSchema.safeParse({
-    provider: input.provider, base_url: input.base_url, model: input.model, timeout_seconds: input.timeout_seconds,
+    provider: input.provider, base_url: input.base_url, model: input.model,
+    ...(extractorModel !== undefined ? { extractor_model: extractorModel } : {}),
+    timeout_seconds: input.timeout_seconds,
   });
   if (!parsed.success) throw new ModelError("INVALID_INPUT", "provider settings failed validation");
   const url = new URL(parsed.data.base_url);
   if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash ||
-      !input.model.trim() || /[\r\n\0]/.test(input.model)) throw new ModelError("INVALID_INPUT", "provider endpoint or model name invalid");
+      !input.model.trim() || /[\r\n\0]/.test(input.model) ||
+      (extractorModel !== undefined && /[\r\n\0]/.test(extractorModel))) {
+    throw new ModelError("INVALID_INPUT", "provider endpoint or model name invalid");
+  }
   const { provider, model, timeout_seconds } = parsed.data;
   return { provider, base_url: url.toString().replace(/\/+$/, ""), model: model.trim(),
+    ...(extractorModel !== undefined ? { extractor_model: extractorModel } : {}),
     ...(timeout_seconds !== undefined ? { timeout_seconds } : {}) };
 }
 
@@ -225,32 +234,44 @@ export function createModelService(http: HttpTransport, secrets: SecretStore, de
   function userInput(input: SaveModelConfigInput, previous: ModelSettings | null) {
     const result = SaveModelConfigInputSchema.safeParse(input);
     if (!result.success || (input.api_key != null && (!input.api_key.trim() || /[\r\n\0]/.test(input.api_key)))) throw new ModelError("INVALID_INPUT");
-    return normalize({ ...input, timeout_seconds: input.timeout_seconds ?? previous?.timeout_seconds });
+    const extractor_model = input.extractor_model === undefined
+      ? previous?.extractor_model
+      : input.extractor_model === null || !input.extractor_model.trim()
+        ? undefined
+        : input.extractor_model.trim();
+    return normalize({
+      provider: input.provider,
+      base_url: input.base_url,
+      model: input.model,
+      ...(extractor_model !== undefined ? { extractor_model } : {}),
+      timeout_seconds: input.timeout_seconds ?? previous?.timeout_seconds,
+    });
   }
   async function readKey(settings: ModelSettings) {
     try { return await secrets.get(credentialId(settings)); }
     catch { throw new ModelError("MODEL_NOT_CONFIGURED", "provider credential store unavailable"); }
   }
   return {
-    async getPublic(stored: ModelSettings | null): Promise<PublicModelConfig> {
+    async getPublic(stored: ModelSettingsInput | null): Promise<PublicModelConfig> {
       const settings = normalize(stored ?? defaults);
       return { ...settings, has_api_key: stored !== null && !!await readKey(settings) };
     },
-    async save(input: SaveModelConfigInput, previous: ModelSettings | null): Promise<PublicModelConfig> {
-      const settings = userInput(input, previous);
+    async save(input: SaveModelConfigInput, previous: ModelSettingsInput | null): Promise<PublicModelConfig> {
+      const settings = userInput(input, previous ? normalize(previous) : null);
       const id = credentialId(settings);
       try {
-        if (input.api_key === null || (input.api_key === undefined && !sameEndpoint(previous, settings))) await secrets.delete(id);
+        if (input.api_key === null || (input.api_key === undefined && !sameEndpoint(previous ? normalize(previous) : null, settings))) await secrets.delete(id);
         else if (input.api_key !== undefined) await secrets.set(id, input.api_key);
       } catch { throw new ModelError("MODEL_NOT_CONFIGURED"); }
       return { ...settings, has_api_key: !!await readKey(settings) };
     },
-    async test(stored: ModelSettings | null, override?: SaveModelConfigInput): Promise<ConnectionTestResult> {
+    async test(stored: ModelSettingsInput | null, override?: SaveModelConfigInput): Promise<ConnectionTestResult> {
       try {
         if (!stored && !override) throw new ModelError("MODEL_NOT_CONFIGURED");
-        const settings = override ? userInput(override, stored) : normalize(stored!);
+        const prevNormalized = stored ? normalize(stored) : null;
+        const settings = override ? userInput(override, prevNormalized) : prevNormalized!;
         const key = override?.api_key === undefined
-          ? (sameEndpoint(stored, settings) ? await readKey(settings) : null)
+          ? (sameEndpoint(prevNormalized, settings) ? await readKey(settings) : null)
           : override.api_key;
         await ask(settings, key, "只回复 OK。", "连接测试", 256);
         return { ok: true };
@@ -258,10 +279,20 @@ export function createModelService(http: HttpTransport, secrets: SecretStore, de
         return { ok: false, error: (error instanceof ModelError ? error : new ModelError("GENERATION_FAILED")).publicDetail() };
       }
     },
-    async generate(stored: ModelSettings | null, system: string, user: string, signal?: AbortSignal, format: "text" | "json" = "text") {
+    async generate(
+      stored: ModelSettingsInput | null,
+      system: string,
+      user: string,
+      signal?: AbortSignal,
+      format: "text" | "json" = "text",
+      role: "writer" | "extractor" = "writer",
+    ) {
       if (!stored) throw new ModelError("MODEL_NOT_CONFIGURED", "provider settings missing");
       const settings = normalize(stored);
-      return ask(settings, await readKey(settings), system, user, 4096, signal, format);
+      const effective = role === "extractor" && settings.extractor_model
+        ? { ...settings, model: settings.extractor_model }
+        : settings;
+      return ask(effective, await readKey(settings), system, user, 4096, signal, format);
     },
   };
 }

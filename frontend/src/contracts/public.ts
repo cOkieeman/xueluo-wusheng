@@ -274,6 +274,8 @@ export interface CommandResult {
   error?: RuntimeErrorPayload;
 }
 
+export type GenerationStage = 'writing' | 'extracting' | 'repairing';
+
 export interface StreamEvent {
   cursor: number;
   campaign_id: string;
@@ -287,6 +289,7 @@ export interface StreamEvent {
     | 'generation_stopped'
     | 'cg_exposed';
   phase?: TurnPhase | null;
+  stage?: GenerationStage;
   snapshot?: PlayerSnapshot;
   blocks?: StoryBlock[];
   cues?: PresentationCue[];
@@ -359,6 +362,7 @@ export interface PublicModelConfig {
   provider: ModelProviderKind;
   base_url: string;
   model_id: string;
+  extractor_model_id?: string;
   has_api_key: boolean;
   masked_key_hint: string;
   temperature: number;
@@ -371,6 +375,7 @@ export interface SaveModelConfigInput {
   provider: ModelProviderKind;
   base_url: string;
   model_id: string;
+  extractor_model_id?: string | null;
   api_key?: string;
   clear_api_key?: boolean;
   temperature: number;

@@ -10,7 +10,7 @@ import {
   IconSeal,
   IconSearch
 } from '../design/icons';
-import { getDesktopBridge } from '../platform/desktopWindow';
+import { exportTextFile } from '../platform/fileExport';
 import { usePreserveScroll } from '../platform/usePreserveScroll';
 import type { GameSessionController } from '../session/useGameSession';
 import '../play/play.css';
@@ -218,27 +218,18 @@ export function HistoryArchiveView({ session, active = true }: HistoryArchiveVie
     const md = await session.exportNovelMd();
     if (!md) return;
     const defaultName = `雪落无声_${snapshot.branch_label}.md`;
-    const desktop = getDesktopBridge();
-    if (desktop?.files) {
-      const res = await desktop.files.saveText({
-        title: '导出小说文稿',
-        defaultName,
-        content: md,
-        filters: [{ name: 'Markdown 文稿', extensions: ['md', 'txt'] }]
-      });
-      if (!res.canceled) {
-        session.showToast('已导出小说文稿');
-      }
-      return;
+    const res = await exportTextFile({
+      title: '导出小说文稿',
+      defaultName,
+      mimeType: 'text/markdown',
+      content: md,
+      filters: [{ name: 'Markdown 文稿', extensions: ['md', 'txt'] }]
+    });
+    if (res.saved) {
+      session.showToast(res.message || '已导出小说文稿');
+    } else if (!res.canceled && res.message) {
+      session.showToast(res.message);
     }
-    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = defaultName;
-    a.click();
-    URL.revokeObjectURL(url);
-    session.showToast('已导出小说文稿');
   };
 
   const seenCgCount = snapshot.seen_cg_asset_ids.length;
@@ -305,7 +296,7 @@ export function HistoryArchiveView({ session, active = true }: HistoryArchiveVie
                     alt=""
                     className="cg-thumb-img"
                     style={{
-                      objectPosition: `${Math.round(asset.focal_x * 100)}% ${Math.round(asset.focal_y * 100)}%`
+                      objectPosition: `${Math.round((asset.focal_x ?? 0.5) * 100)}% ${Math.round((asset.focal_y ?? 0.45) * 100)}%`
                     }}
                   />
                 </button>

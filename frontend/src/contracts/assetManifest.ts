@@ -2,11 +2,12 @@ export interface PublicAssetEntry {
   asset_id: string;
   kind: 'character_sprite' | 'background' | 'cg' | 'bgm' | 'ambience' | 'sfx';
   url: string;
-  width: number;
-  height: number;
-  orientation: 'landscape' | 'portrait';
-  focal_x: number;
-  focal_y: number;
+  title?: string;
+  width?: number;
+  height?: number;
+  orientation?: 'landscape' | 'portrait';
+  focal_x?: number;
+  focal_y?: number;
   expression_label?: string;
   s02_whitelisted?: boolean;
   label_hidden?: boolean;

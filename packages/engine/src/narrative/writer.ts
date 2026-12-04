@@ -79,6 +79,27 @@ function sceneGuidance(ctx: StoryContext): string[] {
   return guidance;
 }
 
+function establishedSummary(state: StoryContext["state"]): string[] {
+  const items: string[] = [];
+  const cal = state.calendar;
+  if (cal?.first_entry) {
+    const entryLabel: Record<string, string> = {
+      city_admitted: "经永定门查验直接入城",
+      observation_transfer: "经永定门转送痘神庙观察院",
+      sick_entry: "病中由木料行后场入城",
+      recovered_entry: "病愈后入城",
+    };
+    items.push(`入城经过：${entryLabel[cal.first_entry.method] ?? cal.first_entry.method}`);
+  }
+  if (cal?.milestones.player_first_sleep) items.push("已历经初夜安眠与旧忆回笼");
+  if (state.identity_known && cal?.recognized_pianpian) items.push("已与林翩翩相认");
+  if (cal?.wall.discovered_at) items.push("已察觉墙缝");
+  if (cal?.sachet.last_handoff) items.push(`香囊去向：${cal.sachet.held_by}`);
+  if (state.ending?.left_estate) items.push("林翩翩已离府");
+  if (state.ending?.departed_via) items.push(state.ending.together ? "两人已同行离京" : "林翩翩已独自离京");
+  return items;
+}
+
 export function buildWriterPrompt(ctx: StoryContext, material: WriterPromptMaterial): { system: string; user: string } {
   const { state, command, decision, fact_edit } = ctx;
   const excerpts = material.excerpts.filter(({ ref }) => !/#cg0[1-7]$/iu.test(ref));
@@ -107,7 +128,8 @@ export function buildWriterPrompt(ctx: StoryContext, material: WriterPromptMater
       ...(fact_edit.speaker ? { 原说话者: fact_edit.speaker.display_name } : {}),
     } } : {}),
     已成立关系: relationship[state.relationships],
-    知宥已知事实: state.facts.slice(-24),
+    ...(establishedSummary(state).length ? { 前情纪要: establishedSummary(state) } : {}),
+    知宥已知事实: state.facts.slice(-40),
     这一幕的注意处: sceneGuidance(ctx),
     近期经过: history,
     相关原稿: sources,

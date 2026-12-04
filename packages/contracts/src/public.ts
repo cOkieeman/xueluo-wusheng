@@ -181,6 +181,7 @@ export const StreamEventSchema = z.strictObject({
   cursor: positive, campaign_id: id, branch_id: id, turn_id: id.nullable(), state_version: revision, session_revision: revision,
   type: z.enum(["turn_status", "turn_committed", "branch_changed", "cg_exposed"]),
   phase: TurnPhaseSchema.nullable(),
+  stage: z.enum(["writing", "extracting", "repairing"]).optional(),
 });
 export const CgExposureReceiptSchema = z.strictObject({ cue_id: id });
 
@@ -195,13 +196,16 @@ export const ImportReportSchema = z.discriminatedUnion("ok", [
 export const ModelProviderSchema = z.enum(["openai_compatible", "gemini", "anthropic"]);
 const ModelSettingsSchema = z.strictObject({
   provider: ModelProviderSchema, base_url: z.string().url().max(2048), model: shortText,
+  extractor_model: shortText.optional(),
   timeout_seconds: z.number().int().min(15).max(180).optional(),
 });
 export const PublicModelConfigSchema = z.strictObject({
   ...ModelSettingsSchema.shape, has_api_key: z.boolean(),
 });
 export const SaveModelConfigInputSchema = z.strictObject({
-  ...ModelSettingsSchema.shape, api_key: z.string().min(1).max(8192).nullable().optional(),
+  ...ModelSettingsSchema.shape,
+  extractor_model: z.string().max(4096).nullable().optional(),
+  api_key: z.string().min(1).max(8192).nullable().optional(),
 });
 export const ConnectionTestResultSchema = z.discriminatedUnion("ok", [
   z.strictObject({ ok: z.literal(true) }),

@@ -16,6 +16,7 @@ import type {
   CommandType,
   CreateCampaignRequest,
   GameRuntimePort,
+  GenerationStage,
   ListModelsInput,
   PlayerCommand,
   PlayerSnapshot,
@@ -45,6 +46,7 @@ export interface UiPreferences {
   fontSizePx: number;
   lineHeight: number;
   reducedMotion: boolean;
+  typewriterReveal: boolean;
   audioMuted: boolean;
   audioVolume: number;
   stageVisibleDesktop: boolean;
@@ -62,6 +64,7 @@ const DEFAULT_PREFS: UiPreferences = {
   fontSizePx: 17.5,
   lineHeight: 1.88,
   reducedMotion: false,
+  typewriterReveal: true,
   audioMuted: false,
   audioVolume: 0.55,
   stageVisibleDesktop: true,
@@ -113,6 +116,7 @@ export function useGameSession() {
   const [composerMode, setComposerMode] = useState<'action' | 'ooc'>('action');
   const [busy, setBusy] = useState(false);
   const [generatingTurnId, setGeneratingTurnId] = useState<string | null>(null);
+  const [generationStage, setGenerationStage] = useState<GenerationStage | null>(null);
   const [pendingUserInput, setPendingUserInput] = useState<PendingUserInput | null>(null);
   const [errorBanner, setErrorBanner] = useState<RuntimeErrorPayload | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -252,6 +256,7 @@ export function useGameSession() {
       setGeneratingTurnId(stillRunning ? snap.current_turn_id : null);
       if (!stillRunning) {
         setPendingUserInput(null);
+        setGenerationStage(null);
       }
 
       if (snap.turn_phase === 'committed') {
@@ -341,7 +346,14 @@ export function useGameSession() {
   useEffect(() => {
     if (!snapshot || !runtime.isRealEngine || snapshot.campaign_id.startsWith('cmp_')) return;
     const cursor = snapshot.event_cursor ?? 0;
-    const unsub = runtime.subscribeEvents(snapshot.campaign_id, cursor, () => {
+    const unsub = runtime.subscribeEvents(snapshot.campaign_id, cursor, (ev) => {
+      if (ev.stage) {
+        setGenerationStage(ev.stage);
+        return;
+      }
+      if (ev.event_type === 'turn_committed' || ev.phase === 'failed' || ev.phase === 'stopped') {
+        setGenerationStage(null);
+      }
       void refreshActiveCampaign(runtime, snapshot.campaign_id, true);
     });
     return () => unsub();
@@ -902,6 +914,7 @@ export function useGameSession() {
     setComposerMode,
     busy: busy || Boolean(generatingTurnId),
     isGenerating: Boolean(generatingTurnId),
+    generationStage,
     pendingUserInput,
     errorBanner,
     setErrorBanner,

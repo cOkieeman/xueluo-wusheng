@@ -89,8 +89,14 @@ export type NarrativeProposal = z.infer<typeof NarrativeProposalSchema>;
 export type DecisionProposal = z.infer<typeof DecisionProposalSchema>;
 export type StoryContext = z.infer<typeof StoryContextSchema>;
 export type PresentationSuggestion = z.infer<typeof PresentationSuggestionSchema>;
+export type GenerationStage = "writing" | "extracting" | "repairing";
 export interface Narrator {
-  propose(context: StoryContext, signal?: AbortSignal, validate?: (proposal: NarrativeProposal) => void): Promise<NarrativeProposal>;
+  propose(
+    context: StoryContext,
+    signal?: AbortSignal,
+    validate?: (proposal: NarrativeProposal) => void,
+    onStage?: (stage: GenerationStage) => void,
+  ): Promise<NarrativeProposal>;
 }
 
 export const InternalFixtureSchema = z.strictObject({

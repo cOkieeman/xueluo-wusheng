@@ -46,14 +46,38 @@ function preloadAndDecode(url: string): Promise<void> {
 }
 
 /**
- * Fallback background mapping across all 17 v20.0 locations when dedicated
- * location artwork is not yet in the asset manifest.
+ * Dedicated background mapping across all 17 v20.0 locations using all 11
+ * staged 1920x1080 WebP backgrounds in the public asset manifest.
  */
 function resolveFallbackBgId(locationLabel: string): string {
-  if (/偏院门边|东偏院|主府|梳妆|木料行|衣饰铺|戏院/.test(locationLabel)) {
+  if (/渡口|水路|河岸|江南|船/.test(locationLabel)) {
+    return 'bg_river_ferry';
+  }
+  if (/北京城外|城外|官道|雪路|郊外|路上/.test(locationLabel) && !/永定门/.test(locationLabel)) {
+    return 'bg_outside_beijing';
+  }
+  if (/梳妆/.test(locationLabel)) {
+    return 'bg_grooming_room';
+  }
+  if (/火德观/.test(locationLabel)) {
+    return 'bg_huode_temple';
+  }
+  if (/痘神庙|晾衣/.test(locationLabel)) {
+    return 'bg_pox_temple';
+  }
+  if (/观察院|东偏院|收容|客栈|木料行|歇脚|住处/.test(locationLabel)) {
+    return 'bg_observation_ward';
+  }
+  if (/王府|主府|花朝|夜宴/.test(locationLabel)) {
+    return 'bg_prince_residence';
+  }
+  if (/街面|书坊|衣饰铺|戏院/.test(locationLabel)) {
+    return 'bg_city_street';
+  }
+  if (/偏院门边|偏院/.test(locationLabel) && !/门外|外墙|墙/.test(locationLabel)) {
     return 'bg_courtyard_interior_quiet';
   }
-  if (/门外|墙|街面|痘神庙|火德观/.test(locationLabel) && !/永定门/.test(locationLabel)) {
+  if (/门外|外墙|墙/.test(locationLabel) && !/永定门/.test(locationLabel)) {
     return 'bg_courtyard_outer_wall';
   }
   return 'bg_yongding_gate_dusk';
@@ -260,7 +284,7 @@ export function CharacterStage({
           className="stage-bg-layer is-exiting"
           style={{
             backgroundImage: `url(${prevBg.url})`,
-            backgroundPosition: `${Math.round(prevBg.focal_x * 100)}% ${Math.round(prevBg.focal_y * 100)}%`
+            backgroundPosition: `${Math.round((prevBg.focal_x ?? 0.5) * 100)}% ${Math.round((prevBg.focal_y ?? 0.45) * 100)}%`
           }}
         />
       )}
@@ -270,7 +294,7 @@ export function CharacterStage({
           className={`stage-bg-layer ${canShowCharacter ? 'is-dimmed' : ''}`}
           style={{
             backgroundImage: `url(${shownBg.url})`,
-            backgroundPosition: `${Math.round(shownBg.focal_x * 100)}% ${Math.round(shownBg.focal_y * 100)}%`
+            backgroundPosition: `${Math.round((shownBg.focal_x ?? 0.5) * 100)}% ${Math.round((shownBg.focal_y ?? 0.45) * 100)}%`
           }}
         />
       )}

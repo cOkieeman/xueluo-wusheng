@@ -42,6 +42,7 @@ export function App() {
         galleryAssetIds={session.snapshot?.seen_cg_asset_ids ?? []}
         onSelectGalleryAsset={session.setGalleryCgAssetId}
         onDisplayed={(cue) => void session.recordCgDisplayed(cue)}
+        onNotify={session.showToast}
         onClose={() => {
           session.setActiveCgCue(null);
           session.setGalleryCgAssetId(null);

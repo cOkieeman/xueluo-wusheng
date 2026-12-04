@@ -703,6 +703,21 @@ ipcMain.handle('xueluo:fs:save-text', async (_event, opts = {}) => {
   return { canceled: false, filePath: result.filePath };
 });
 
+ipcMain.handle('xueluo:fs:save-binary', async (_event, opts = {}) => {
+  if (!mainWindow) return { canceled: true };
+  const result = await dialog.showSaveDialog(mainWindow, {
+    title: opts.title || '保存图片',
+    defaultPath: opts.defaultName || 'xueluo-cg.webp',
+    filters: Array.isArray(opts.filters) ? opts.filters : undefined
+  });
+  if (result.canceled || !result.filePath) {
+    return { canceled: true };
+  }
+  const buf = Buffer.from(String(opts.base64 ?? ''), 'base64');
+  await fsp.writeFile(result.filePath, buf);
+  return { canceled: false, filePath: result.filePath };
+});
+
 ipcMain.handle('xueluo:fs:open-text', async (_event, opts = {}) => {
   if (!mainWindow) return { canceled: true };
   const result = await dialog.showOpenDialog(mainWindow, {

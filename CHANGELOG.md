@@ -5,6 +5,47 @@
 
 ---
 
+## [2026-12-04 12:25–12:55] `v0.5.0` P0–P3 全面升级（安卓原生文件导出与正式签名 + `v20.0` 全量叙事解放与双模型分流 + 11 全景背景与 10 轨古风音效 + 真模型实跑验收）
+
+> 授权说明：本次升级按用户要求（「都做」）一次性完成 P0（端侧发行与原生文件能力）、P1（`v20.0` 叙事深度与双模型分流）、P2（声画视听与体验打磨）、P3（真模型全链路实跑验收），并同步留档于 [tests/VERIFICATION.md](./tests/VERIFICATION.md) 与 [docs/handoff/CODEX_STORY_V20_UPGRADE_HANDOFF.md](./docs/handoff/CODEX_STORY_V20_UPGRADE_HANDOFF.md)。
+
+### 一、P0：Android 原生文件保存/分享与正式 Release 签名（`MainActivity.template.java`、`fileExport.ts`、`electron/main.mjs`、`sync-android-version.mjs`、`build-android-release.ps1`、`.gitignore`）
+- **彻底修通安卓文件导出**：在 `MainActivity.template.java` 新增 `ActivityResultLauncher<Intent>`（`Intent.ACTION_CREATE_DOCUMENT` 系统「另存为」选择器）与 `@JavascriptInterface` `XueluoAndroidNative`（支持文本、Base64 二进制保存与原生 `ACTION_SEND` 分享，独立线程写流并异步回调 JS），彻底替代安卓 WebView 中被静默吞掉的 `<a download>`。
+- **双端统一导出层**：新增 `frontend/src/platform/fileExport.ts`，按 **Electron 原生对话框 → Android SAF 另存为 → 浏览器下载** 三级自动分发；同步为 Electron 增设 `xueluo:fs:save-binary` IPC，支持加密存档 `.json`、小说 `.md` 与已解锁画卷 CG 的跨端原生落盘。
+- **永久 Release Keystore 与双 APK 发行策略**：
+  - 在 `.gitignore` 新增 `.android-release/`、`*.jks`、`*.keystore`、`keystore.properties` 严防密钥入库；本地生成 30 年有效期 4096-bit RSA 正式签名库（`CN=XueLuoWuSheng`）。
+  - 同步产出 **`雪落无声_0.5.0_Android_debug.apk`**（支持直接覆盖老版本 `v0.4.0` Debug 安装以无损保留现有 SQLite 存档并立即解锁原生导出）与 **`雪落无声_0.5.0_Android_release.apk`**（正式发布签名，适合新装或导出存档后一次性切换）。
+
+### 二、P1：`v20.0` 全量叙事上下文解放、实时阶段进度与双模型分流（`packages/contracts/`、`packages/engine/`、`tests/`）
+- **解除 `v20.0` 原稿核心指引截断**：全面放宽 `packages/engine/src/narrative/index.ts` 中 `ref-r1`–`ref-r6`、`ref-r41`–`ref-r44`、`ref-continuity`、`ref-reconcile` 与 `sceneChapters` 的字数上限（零截断）；新增注入此前遗漏的 **`三、气口：在哪里把这一轮交给玩家`**、**`6.3 关键交谈怎样继续`**、**`ref-vitality`**（人物鲜活度）与 **`01_人物.md#lin`**（老林头运行附件，进入火德观或提及老林头时自动挂载，带去重集防止重复注入）。
+- **扩展长程叙事记忆（零剧透）**：滚动原文历史窗口由 `7,000` 扩至 **`10,000`** 字；`writer.ts` 中「知宥已知事实」由 `24` 条扩至 **`40`** 条，并新增零剧透 **`前情纪要`**（自动汇总已入城方式、关键同行节点与已知事实，绝不泄漏任何私密主持信息）。
+- **实时生成阶段事件**：`StreamEventSchema` 新增可选 `stage?: "writing" | "extracting" | "repairing"`，`jobs.ts` 新增内存级瞬时进度通知 `notifyStage()`（不写 SQLite `xl_outbox`、不推进游标），前端进度条实时反馈真实引擎阶段（「正在执笔行文」→「正文已成，整理本回记录」→「正在复核场景边界」）。
+- **可选双模型分流（`extractor_model`）**：`ModelSettingsSchema` / `SaveModelConfigInputSchema` 与 `providers/index.ts` 支持可选填写轻量提取模型（Writer 负责文学执笔、Extractor 负责 Stage 2 填表与纠错；留空默认复用主模型，无缝兼容旧配置）。
+
+### 三、P2：11 张全场景高清背景、10 轨古风音效与阅读体验打磨（`scripts/stage-v05-media.py`、`frontend/`）
+- **全场景 11 张 `1920×1080` WebP 背景**：新增 `scripts/stage-v05-media.py`，从只读原始美术目录裁切转码 8 张新背景（`bg_pox_temple` 痘神庙、`bg_huode_temple` 火德观、`bg_observation_ward` 观察院、`bg_city_street` 京城街巷、`bg_prince_residence` 豫亲王府、`bg_grooming_room` 梳洗间、`bg_outside_beijing` 京城外、`bg_river_ferry` 河边渡口），合计 **11 张高清 WebP 背景**覆盖全部 17 处地点（在 `CharacterStage.tsx` 侧映射，零破坏 `legacy-display.ts` 历史回放校验）。
+- **10 轨真实古风 Ogg Vorbis 音画**：新增 10 轨无损合成 OGG 音轨（合计 `1.69 MB`，含 3 首随剧情阶段切换的循环古风配乐「早春静雪 / 偏院低语 / 融冰南归」、2 轨循环环境声「寒风轻雪 / 炭炉静夜」与 5 轨拟音音效：掷骰、检定成功、检定失败、画卷展开、场景切换），严格遵循 R16 场景延续与减弱动效规范，并保留 Web Audio 合成兜底。
+- **阅读与上手体验升级**：
+  - 新增可随时开关的 **墨韵逐句显文**（`typewriterReveal`，轻点即刻全显，遵循系统 `reducedMotion`，可在「小笺」随时切换「墨韵逐句 / 即刻全显」）；
+  - 「画卷赏析」弹窗（`CgCurtain.tsx`）新增 **「保存」** 按钮，支持 PC/Android 一键保存已解锁高清画卷；
+  - 未配置模型的新装环境在行记与输入区显示零门槛 **「前往小笺配置」** 引导卡；「小笺」新增 **「提速填表模型（双模型分流）」** 可选配置项。
+
+### 四、P3：实测验收、真模型实跑审计与 `v0.5.0` 产物
+- **自动化回归全绿**：
+  - 根目录：`npm run check:fixtures`（0）、`npm run typecheck`（0）、`npm test`（**36 个文件 / 456 项测试全部通过**，新增零截断校验、`#lin`/`6.3`/`三、气口` 检索验证与双模型分流 + `onStage` 测试）；
+  - 前端：`typecheck` 0 错、`check:public-boundary` 0 泄漏、`vite build` 通过。
+- **真实大模型（`glm-4.7`）+ 真实磁盘 SQLite `v20.0` 全链路实跑**：
+  - 永定门外偷听教学：`15.3s` 精准停于 `needs_character_setup`，实时阶段回调 `writing → extracting → repairing` 并自愈一次 `$.events` 格式偏差；
+  - S02 偏院重逢（`R1/R2/R4/R6` + 气口）：`18.1s` 零重试提交（`writing → extracting`），零信息泄漏、精准呈现「先哭后言」与 `npc_question_pending` 气口停笔；
+  - S03 隔墙未知声源 + 老林头 `#lin`：`10.9s` 成功拦截并自愈一次 `Knowledge lacks a source` 越权，严守零剧透隔离（`leakedName=false`、`leakedFace=false`）。
+- **三端正式产物**：
+  - Windows 便携版：`frontend/release/雪落无声_0.5.0_绿色便携版.exe`（`111.67 MB`）
+  - Android Debug 覆盖包：`frontend/release/雪落无声_0.5.0_Android_debug.apk`（`28.35 MB`，`versionCode=500`，v1+v2 验签通过）
+  - Android Release 正式签名包：`frontend/release/雪落无声_0.5.0_Android_release.apk`（`26.46 MB`，`versionCode=500`，`CN=XueLuoWuSheng` v1+v2 验签通过；逐字节核对 APK 内 3 份 `v20.0` 原稿、11 张背景 WebP、10 轨 OGG 音效与新引擎全部到位）
+  - 完整总包：`雪落无声_v0.5.0_完整发布与源码包.zip`（已清理旧 `0.4.0` 二进制包，并经 `testzip` 与密钥/签名库零泄漏校验）。
+
+---
+
 ## [2026-12-04 01:10–01:50] `v0.4.0` 剧本基线全面升级至 `v20.0`（契约 + 引擎 + SQLite 迁移 005 + 双端默认加载 `v20.0`）
 
 > 授权说明：本次升级经用户明确授权（方案 B）一次性完成 `packages/`、`tests/` 与 `frontend/` 全链路改造，并在 [docs/handoff/CODEX_STORY_V20_UPGRADE_HANDOFF.md](./docs/handoff/CODEX_STORY_V20_UPGRADE_HANDOFF.md) 保留完整变更与验收台账，便于 Codex 后续接手无冲突衔接。

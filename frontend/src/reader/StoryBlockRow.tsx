@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import type { StoryBlock } from '../contracts/public';
 import { IconCheck, IconCopy, IconEdit, IconHistoryBack } from '../design/icons';
 import { CheckSlip } from './CheckSlip';
@@ -20,6 +20,7 @@ interface StoryBlockRowProps {
   block: StoryBlock;
   isFirstIntro: boolean;
   isFresh: boolean;
+  typewriterReveal?: boolean;
   busy: boolean;
   turnAction: TurnActionContext | null;
   onCopyTurn?: (text: string) => void;
@@ -36,6 +37,7 @@ export const StoryBlockRow = memo(function StoryBlockRow({
   block,
   isFirstIntro,
   isFresh,
+  typewriterReveal = false,
   busy,
   turnAction,
   onCopyTurn,
@@ -48,6 +50,39 @@ export const StoryBlockRow = memo(function StoryBlockRow({
   const [editing, setEditing] = useState(false);
   const [editDraft, setEditDraft] = useState('');
   const [touchSelected, setTouchSelected] = useState(false);
+
+  const shouldAnimateText =
+    typewriterReveal &&
+    isFresh &&
+    (block.kind === 'narration' || block.kind === 'dialogue' || block.kind === 'ending');
+  const fullText = block.kind === 'dialogue' ? formatDialogueLine(block.text) : block.text;
+  const [revealedCount, setRevealedCount] = useState<number>(() =>
+    shouldAnimateText ? 0 : fullText.length
+  );
+
+  useEffect(() => {
+    if (!shouldAnimateText) {
+      setRevealedCount(fullText.length);
+      return;
+    }
+    setRevealedCount(0);
+    let rafId = 0;
+    const started = performance.now();
+    // ~56 chars/sec (fast enough to feel responsive & poetic, max ~2.8s even on long prose)
+    const charsPerSec = Math.max(54, fullText.length / 2.6);
+    const step = (now: number) => {
+      const next = Math.min(fullText.length, Math.floor(((now - started) / 1000) * charsPerSec) + 2);
+      setRevealedCount(next);
+      if (next < fullText.length) {
+        rafId = window.requestAnimationFrame(step);
+      }
+    };
+    rafId = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [shouldAnimateText, fullText, block.block_id]);
+
+  const displayText =
+    revealedCount >= fullText.length ? fullText : fullText.slice(0, revealedCount);
 
   const handleCopy = () => {
     if (!turnAction) return;
@@ -93,7 +128,7 @@ export const StoryBlockRow = memo(function StoryBlockRow({
     }
 
     if (block.kind === 'narration') {
-      const paras = block.text
+      const paras = displayText
         .split(/\r?\n\s*\r?\n/)
         .map((p) => p.trim())
         .filter(Boolean);
@@ -121,7 +156,7 @@ export const StoryBlockRow = memo(function StoryBlockRow({
               )}
             </div>
           )}
-          <p className="story-dialogue-text">{formatDialogueLine(block.text)}</p>
+          <p className="story-dialogue-text">{displayText}</p>
         </div>
       );
     }
@@ -162,6 +197,10 @@ export const StoryBlockRow = memo(function StoryBlockRow({
       data-block-id={block.block_id}
       className={`story-block-wrap ${isFresh ? 'is-fresh' : ''} ${editing || confirmBacktrack || touchSelected ? 'is-actions-pinned' : ''}`}
       onClick={(e) => {
+        if (revealedCount < fullText.length) {
+          setRevealedCount(fullText.length);
+          return;
+        }
         if (!turnAction) return;
         const target = e.target as HTMLElement | null;
         if (target?.closest('button, textarea, input, a')) return;

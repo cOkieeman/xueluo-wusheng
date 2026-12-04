@@ -36,12 +36,16 @@ const sourceErrorCodes = new Set(["STORY_SECTION_NOT_FOUND", "STORY_SOURCE_UNAVA
 export async function buildStoryContext(index: StoryIndex, input: StoryContext) {
   const ctx = StoryContextSchema.parse(input);
   const excerpts: { ref: string; text: string; truncated: boolean }[] = [];
-  async function chapter(path: typeof manualPath | typeof charactersPath, titleOrAnchor: string, max = 1800) {
+  const loadedRefs = new Set<string>();
+  async function chapter(path: typeof manualPath | typeof charactersPath, titleOrAnchor: string, max = 2400) {
     const source = await index.section(path, titleOrAnchor);
-    excerpts.push({ ref: path + "#" + source.title, text: source.text.slice(0, max), truncated: source.text.length > max });
+    const ref = path + "#" + source.title;
+    if (loadedRefs.has(ref)) return;
+    loadedRefs.add(ref);
+    excerpts.push({ ref, text: source.text.slice(0, max), truncated: source.text.length > max });
   }
   await chapter(manualPath, "1.1 玩家授权与NPC行动");
-  await chapter(manualPath, "1.2 事实与知识", 1100);
+  await chapter(manualPath, "1.2 事实与知识", 1200);
   const playerText = "text" in ctx.command.payload ? ctx.command.payload.text : "";
   if (ctx.decision || /判定|掷骰|骰点|难度/.test(playerText)) await chapter(manualPath, "2.2 一颗骰子，两种结果");
   if (ctx.state.location === "yongding_gate") {
@@ -50,13 +54,15 @@ export async function buildStoryContext(index: StoryIndex, input: StoryContext) 
   } else if (ctx.state.location === "courtyard" || ctx.state.location === "courtyard_outer_wall" ||
       ctx.state.visibility === "face_to_face" || ctx.state.visibility === "behind_wall") {
     await chapter(charactersPath, "一 1649年的起点", 1700);
-    await chapter(charactersPath, "表达、停点和再接话");
-    await chapter(charactersPath, "ref-continuity");
-    await chapter(manualPath, "6.2 人物意愿与外部可行性");
+    await chapter(charactersPath, "表达、停点和再接话", 800);
+    await chapter(charactersPath, "三、气口：在哪里把这一轮交给玩家", 1800);
+    await chapter(charactersPath, "ref-continuity", 1200);
+    await chapter(manualPath, "6.2 人物意愿与外部可行性", 1000);
+    await chapter(manualPath, "6.3 关键交谈怎样继续", 1200);
     // These are text retrieval cues, never relationship-state transitions.
-    if (/记得|想起|煎药|送粥|记起来/.test(playerText)) await chapter(charactersPath, "ref-r1");
-    if (/喜欢你|爱你|心悦|心仪/.test(playerText)) await chapter(charactersPath, "ref-r2");
-    if (/原计划|停手|报仇|复仇|收手/.test(playerText)) await chapter(charactersPath, "ref-r3");
+    if (/记得|想起|煎药|送粥|记起来/.test(playerText)) await chapter(charactersPath, "ref-r1", 1500);
+    if (/喜欢你|爱你|心悦|心仪/.test(playerText)) await chapter(charactersPath, "ref-r2", 4400);
+    if (/原计划|停手|报仇|复仇|收手/.test(playerText)) await chapter(charactersPath, "ref-r3", 2600);
     if (/活下去|舍不得死|想活|跟我走|带你走|同行|为什么非|非得是你|刺杀/.test(playerText)) {
       await chapter(charactersPath, "ref-r4", 1600);
       const cal = ctx.state.calendar;
@@ -69,23 +75,32 @@ export async function buildStoryContext(index: StoryIndex, input: StoryContext) 
         (date.month === 2 && date.day > 15),
       );
       if (!afterAction) {
-        await chapter(charactersPath, "ref-r41", 2200);
+        await chapter(charactersPath, "ref-r41", 3800);
       } else if (cal?.milestones.courtyard_rules_enforced || cal?.milestones.courtyard_guard_tightened || cal?.milestones.pianpian_questioned) {
-        await chapter(charactersPath, "ref-r44", 1600);
+        await chapter(charactersPath, "ref-r44", 1000);
       } else if (ctx.state.ending?.duoduo_news_known || cal?.milestones.doduo_onset) {
-        await chapter(charactersPath, "ref-r43", 1800);
+        await chapter(charactersPath, "ref-r43", 2000);
       } else {
-        await chapter(charactersPath, "ref-r42", 1800);
+        await chapter(charactersPath, "ref-r42", 2800);
       }
     }
     if (/配得上|敬重|看重|看轻|轻贱|大事|值得|后悔|花魁/.test(playerText)) {
-      await chapter(charactersPath, "ref-r6", 2000);
+      await chapter(charactersPath, "ref-r6", 1600);
+    }
+    if (["agreed", "permitted", "completed"].includes(ctx.state.relationships) ||
+        ctx.state.ending?.left_estate || ctx.state.ending?.phase === "reconciliation") {
+      await chapter(charactersPath, "ref-vitality", 600);
     }
     if (ctx.state.ending?.phase === "reconciliation") {
-      await chapter(charactersPath, "ref-reconcile", 2200);
+      await chapter(charactersPath, "ref-reconcile", 1600);
     }
+  } else if (ctx.command.command_type !== "ooc_question") {
+    await chapter(charactersPath, "三、气口：在哪里把这一轮交给玩家", 1800);
   }
-  for (const title of sceneChapters(ctx, playerText)) await chapter(manualPath, title);
+  if (ctx.state.location === "huode_temple" || /老林头|火德观/.test(playerText)) {
+    await chapter(charactersPath, "lin", 5000);
+  }
+  for (const title of sceneChapters(ctx, playerText)) await chapter(manualPath, title, 3200);
   const cgOptions = [...illustrationsForRequest(ctx, playerText)].map(kind => ({ kind, observed: illustrations[kind].observed }));
   if (cgOptions.length) {
     const source = await index.section(manualPath, "cg");
@@ -110,7 +125,7 @@ export async function buildStoryContext(index: StoryIndex, input: StoryContext) 
     }
   }
   // Keep canonical facts in the engine. Older lines can be read back from SQLite on subsequent turns.
-  let remaining = 7000;
+  let remaining = 10_000;
   const history: { kind: string; text: string; speaker?: string }[] = [];
   for (let i = ctx.history.length - 1; i >= 0 && remaining > 0; i--) {
     const item = ctx.history[i]!;
@@ -442,7 +457,7 @@ async function extractProposal(text: string, blocks: NarrativeProposal["blocks"]
 export type FixedScript = (ctx: StoryContext) => NarrativeProposal | Promise<NarrativeProposal>;
 export function createFixedNarrator(script: FixedScript): Narrator {
   return {
-    async propose(ctx, signal, validate) {
+    async propose(ctx, signal, validate, onStage) {
       if (signal?.aborted) throw new ModelError("GENERATION_FAILED", "narrator request cancelled");
       const proposal = validateProposal(await script(StoryContextSchema.parse(ctx)), ctx);
       validate?.(proposal);
@@ -574,7 +589,7 @@ export function createModelNarrator(
   onRejectedProposal?: (ctx: StoryContext, reason: string) => Promise<boolean | void>,
 ): Narrator {
   return {
-    async propose(ctx, signal, validate) {
+    async propose(ctx, signal, validate, onStage) {
       const prompt = await buildStoryContext(index, ctx).catch((error: unknown) => {
         if (error instanceof ZodError) throw new ModelError("GENERATION_FAILED", "story context schema: " + summarizeZodIssues(error.issues));
         if (error instanceof Error && sourceErrorCodes.has(error.message)) {
@@ -609,7 +624,8 @@ export function createModelNarrator(
         attempts[stage]++;
         let proposal: NarrativeProposal | undefined;
         try {
-          const text = await models.generate(settings, system, user, signal, "json");
+          onStage?.(stageCorrections.size > 0 ? "repairing" : stage === "writer" ? "writing" : "extracting");
+          const text = await models.generate(settings, system, user, signal, "json", stage);
           checkCancelled();
           if (stage === "writer") {
             blocks = parseWriterOutput(text, mode);

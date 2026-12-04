@@ -1,6 +1,6 @@
 import { ZodError } from "zod";
 import type { GameRuntimePort, StreamEvent } from "@xueluo/contracts";
-import type { NarrativeProposal, StoryContext, Narrator, WorldEvent } from "@xueluo/contracts/internal";
+import type { GenerationStage, NarrativeProposal, StoryContext, Narrator, WorldEvent } from "@xueluo/contracts/internal";
 import type { SqliteRepository, StoryTransaction } from "../storage/index.js";
 import { approveNarrative, InvalidProposal, lockedTutorialProposal, projectBlocks } from "../domain/narrative.js";
 import { approveCues } from "../domain/presentation.js";
@@ -80,6 +80,26 @@ export class JobRunner {
       if (listener.campaignId !== campaignId) continue;
       listener.dirty = true;
       if (!listener.busy) void this.deliver(listener);
+    }
+  }
+
+  private notifyStage(claim: ClaimedJob, stage: GenerationStage): void {
+    const { campaign_id, branch_id, turn_id, anchor_state, anchor_session } = claim.job;
+    for (const listener of this.listeners) {
+      if (!listener.active || listener.campaignId !== campaign_id) continue;
+      try {
+        listener.notify({
+          cursor: Math.max(1, listener.cursor),
+          campaign_id,
+          branch_id,
+          turn_id,
+          state_version: anchor_state,
+          session_revision: anchor_session,
+          type: "turn_status",
+          phase: "generating",
+          stage,
+        });
+      } catch { /* A client callback cannot abort generation. */ }
     }
   }
 
@@ -209,7 +229,7 @@ export class JobRunner {
           events: [], sources: ["00§2.5"], response_point: { type: "free_action" },
         } : tutorial ?? await this.narrator.propose({
           ...claim.context, state: { ...claim.context.state, response_point: claim.displayedResponse },
-        }, controller.signal, proposal => { checked.result = prepare(proposal); });
+        }, controller.signal, proposal => { checked.result = prepare(proposal); }, stage => this.notifyStage(claim, stage));
         // Fixed or injected narrators may not call the validation hook.
         accepted = checked.result?.proposal === proposed ? checked.result : prepare(proposed);
       } catch (error) {

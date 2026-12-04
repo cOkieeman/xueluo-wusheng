@@ -49,6 +49,7 @@ contextBridge.exposeInMainWorld('xueluoDesktop', {
 
   files: {
     saveText: (opts) => ipcRenderer.invoke('xueluo:fs:save-text', opts),
+    saveBinary: (opts) => ipcRenderer.invoke('xueluo:fs:save-binary', opts),
     openText: (opts) => ipcRenderer.invoke('xueluo:fs:open-text', opts),
     openDataFolder: () => ipcRenderer.invoke('xueluo:fs:open-data-folder')
   }

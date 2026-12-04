@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
   CandidateSummary,
+  GenerationStage,
   PendingDecision,
   PlayerSnapshot,
   SpecialtyKey,
@@ -37,6 +38,10 @@ interface NovelReaderProps {
   busy: boolean;
   isVisible?: boolean;
   isGenerating?: boolean;
+  generationStage?: GenerationStage | null;
+  typewriterReveal?: boolean;
+  needsModelConfig?: boolean;
+  onOpenModelSettings?: () => void;
   pendingUserInput?: PendingUserInput | null;
   onConfirmIntro: () => void;
   onSkipIntro: () => void;
@@ -63,6 +68,10 @@ export function NovelReader({
   busy,
   isVisible = true,
   isGenerating = false,
+  generationStage = null,
+  typewriterReveal = false,
+  needsModelConfig = false,
+  onOpenModelSettings,
   pendingUserInput = null,
   onConfirmIntro,
   onSkipIntro,
@@ -128,10 +137,10 @@ export function NovelReader({
       setFreshTurnId(newest);
       const timer = window.setTimeout(() => {
         setFreshTurnId((cur) => (cur === newest ? null : cur));
-      }, 420);
+      }, typewriterReveal ? 3400 : 420);
       return () => window.clearTimeout(timer);
     }
-  }, [routeKey, blocks]);
+  }, [routeKey, blocks, typewriterReveal]);
 
   // Precompute inline turn action anchors (attached to the last prose/dialogue/player block of each turn)
   const turnActionByBlockId = useMemo(() => {
@@ -418,6 +427,7 @@ export function NovelReader({
             block={block}
             isFirstIntro={index === 0}
             isFresh={freshTurnId !== null && block.turn_id === freshTurnId}
+            typewriterReveal={typewriterReveal}
             busy={busy}
             turnAction={
               !isIntroMode && !showThinking
@@ -450,8 +460,26 @@ export function NovelReader({
         {showThinking && (
           <InkThinkingStrip
             startedAt={pendingUserInput?.startedAt}
+            stage={generationStage}
             onStopGeneration={onStopGeneration}
           />
+        )}
+
+        {/* Zero-barrier onboarding card when using local engine without an API key or built-in model */}
+        {needsModelConfig && !showThinking && onOpenModelSettings && (
+          <div className="turn-recovery-bar" role="note">
+            <span>尚未配置大模型接口，配置后即可本地直连开玩。</span>
+            <div className="turn-recovery-actions">
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ minHeight: 30, padding: '0 12px', fontSize: 12.5 }}
+                onClick={onOpenModelSettings}
+              >
+                前往小笺配置
+              </button>
+            </div>
+          </div>
         )}
 
         {/* Inline recovery bar when a real LLM turn failed or was stopped */}

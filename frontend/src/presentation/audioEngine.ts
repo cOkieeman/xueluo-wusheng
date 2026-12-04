@@ -39,6 +39,13 @@ class ThreeChannelAudioEngine {
 
   private playedSfxCueIds = new Set<string>();
   private visibilityBound = false;
+  private sfxFileUrls: Record<UiSfxKind, string> = {
+    dice: './media/v0.1/audio/sfx_dice_roll.ogg',
+    pass: './media/v0.1/audio/sfx_check_pass.ogg',
+    fail: './media/v0.1/audio/sfx_check_fail.ogg',
+    cg: './media/v0.1/audio/sfx_cg_unveil.ogg',
+    scene: './media/v0.1/audio/sfx_scene_shift.ogg'
+  };
 
   private bindVisibility(): void {
     if (this.visibilityBound || typeof document === 'undefined') return;
@@ -330,6 +337,25 @@ class ThreeChannelAudioEngine {
    * Fires only when audio is unmuted and the user has interacted.
    */
   playUiSfx(kind: UiSfxKind): void {
+    if (this.muted || this.masterVolume <= 0.01) return;
+    const fileUrl = this.sfxFileUrls[kind];
+    if (fileUrl && typeof Audio !== 'undefined') {
+      try {
+        const el = new Audio(fileUrl);
+        el.volume = Math.max(0.05, Math.min(1, this.masterVolume * 0.68));
+        const playPromise = el.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          void playPromise.catch(() => this.playSynthUiSfx(kind));
+        }
+        return;
+      } catch {
+        // fall through to Web Audio synth fallback
+      }
+    }
+    this.playSynthUiSfx(kind);
+  }
+
+  private playSynthUiSfx(kind: UiSfxKind): void {
     if (this.muted || this.masterVolume <= 0.01) return;
     const ctx = this.ensureAudioContext();
     if (!ctx || !this.sfxBus) return;

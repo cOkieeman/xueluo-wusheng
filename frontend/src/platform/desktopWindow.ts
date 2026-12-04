@@ -41,6 +41,12 @@ export interface XueluoDesktopBridge {
       content: string;
       filters?: Array<{ name: string; extensions: string[] }>;
     }): Promise<{ canceled: boolean; filePath?: string }>;
+    saveBinary?(opts: {
+      title?: string;
+      defaultName: string;
+      base64: string;
+      filters?: Array<{ name: string; extensions: string[] }>;
+    }): Promise<{ canceled: boolean; filePath?: string }>;
     openText(opts: {
       title?: string;
       filters?: Array<{ name: string; extensions: string[] }>;

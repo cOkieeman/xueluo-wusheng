@@ -27,6 +27,34 @@ const versionCode = match
 let gradle = fs.readFileSync(gradlePath, 'utf8');
 gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${versionCode}`);
 gradle = gradle.replace(/versionName\s+"[^"]+"/, `versionName "${versionName}"`);
+
+// Wire optional local private release signing keystore (never committed to git)
+const keystorePropsPath = path.join(frontendRoot, '.android-release', 'keystore.properties');
+const signingBlockMarker = '// XUELUO_RELEASE_SIGNING_CONFIG';
+if (fs.existsSync(keystorePropsPath) && !gradle.includes(signingBlockMarker)) {
+  const signingSnippet = `    ${signingBlockMarker}
+    signingConfigs {
+        release {
+            def ksPropsFile = file("../../.android-release/keystore.properties")
+            if (ksPropsFile.exists()) {
+                def ksProps = new Properties()
+                ksPropsFile.withInputStream { ksProps.load(it) }
+                storeFile file("../../.android-release/" + ksProps.getProperty("storeFile"))
+                storePassword ksProps.getProperty("storePassword")
+                keyAlias ksProps.getProperty("keyAlias")
+                keyPassword ksProps.getProperty("keyPassword")
+            }
+        }
+    }
+    buildTypes {`;
+  gradle = gradle.replace(/^\s*buildTypes\s*\{/m, signingSnippet);
+  gradle = gradle.replace(
+    /(release\s*\{\s*\r?\n)(\s*minifyEnabled)/,
+    '$1            signingConfig signingConfigs.release\n$2'
+  );
+  console.log('[sync-android-version] Wired local release keystore signing into android/app/build.gradle');
+}
+
 fs.writeFileSync(gradlePath, gradle, 'utf8');
 console.log(`[sync-android-version] Synced Android build.gradle -> versionName="${versionName}", versionCode=${versionCode}`);
 

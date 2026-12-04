@@ -7,14 +7,14 @@
 《哀鸿·雪落无声》是一款**完全本地优先（Local-First）**的单故事 AI 互动叙事与轻跑团游戏，基于故事基线 `v20.0` 构建（支持自动升级既有 `v19.0` 存档），无需搭建任何中心后端服务器：
 
 - **确定性本地规则引擎（`packages/engine/`、`packages/contracts/`）**：
-  - 采用 **Stage 1 作家 + Stage 2 填表员**双步叙事架构，将自然文学行文与结构化事件提取解耦；
+  - 采用 **Stage 1 作家 + Stage 2 填表员**双步叙事架构，将自然文学行文与结构化事件提取解耦，支持可选双模型分流（主模型执笔 + 轻量模型填表）与实时阶段进度反馈；
   - 内置严格结构红线（农历日历 DAG、关键节点门禁、教学骰/普通骰/命运骰锁定、`behind_wall` 与 `unknown_voice` 零剧透隔离、场外 OOC 独立快通道）；
   - 通过四个平台无关驱动端口（`SqliteDriver`、`HttpTransport`、`SecretStore`、`StorySourceLoader`），一套 TypeScript 核心同时运行于 Node/Vitest、Electron Windows 桌面端与 Capacitor Android APK；
   - 支持多存档、故事分支树、回溯与润色/改写事实、口令加密完整存档迁移与 Markdown 小说导出。
 - **双端书卷美学客户端（`frontend/`）**：
-  - 宣纸日卷 / 寒夜墨卷双主题，内置开源 SIL OFL 1.1 书卷宋体离线子集（`Noto Serif SC`），支持宋体/楷体/黑体与字号行距实时预览；
-  - 25 张高分辨率 WebP 立绘/背景/CG 离屏预解码双缓冲戏台、时辰光氛、换地题签、飘雪画布与三通道环境音效；
-  - PC 桌面端（Electron 35）支持可拖拽戏台分栏与快捷键；Android 端（Capacitor 6）支持跟手阻尼三态书卷（赏画 / 图文 / 纯读）与原生 SQLite 本地持久存储；
+  - 宣纸日卷 / 寒夜墨卷双主题，内置开源 SIL OFL 1.1 书卷宋体离线子集（`Noto Serif SC`），支持宋体/楷体/黑体、墨韵逐句显文与字号行距实时预览；
+  - 33 张高分辨率 WebP 立绘/全场景 11 张背景/7 席正式 CG 离屏预解码双缓冲戏台、时辰光氛、换地题签、飘雪画布与 10 轨古风 OGG 配乐/环境声/拟音；
+  - PC 桌面端（Electron 35）支持可拖拽戏台分栏、快捷键与系统文件导出；Android 端（Capacitor 6）支持跟手阻尼三态书卷（赏画 / 图文 / 纯读）、原生 SAF 另存为与分享（存档/小说/画卷）及原生 SQLite 本地持久存储；
   - 客户端本地直连玩家自备大模型 API（支持 OpenAI 兼容、智谱 Coding Plan、DeepSeek、硅基流动、Gemini、Claude 等），密钥仅保存在本机系统加密区。
 
 ---
@@ -26,7 +26,7 @@
 | `packages/contracts/` | 公共/内部严格 TypeScript 契约、Zod 运行时 Schema 与 S01–S04 夹具 |
 | `packages/engine/` | Local-First 领域规则、双步叙事管线、本地 SQLite 仓储迁移与模型直连适配器 |
 | `frontend/` | React 19 + TS + Vite 6 + Electron 35 + Capacitor 6 双端客户端 |
-| `tests/` | 契约隔离、真实 SQLite 确定性联调与故障注入自动化测试（36 个文件 / 455 项测试） |
+| `tests/` | 契约隔离、真实 SQLite 确定性联调与故障注入自动化测试（36 个文件 / 456 项测试） |
 | `哀鸿·雪落无声_v20.0/` | 默认故事基线只读原稿与插图资源（保留 `哀鸿·雪落无声_v19.0/` 历史基线只读） |
 | `docs/` | 架构对齐文档、发布打包手册与验收记录 |
 | `.github/workflows/` | Windows 便携版 `.exe` 与 Android `.apk` 云端自动构建工作流 |
