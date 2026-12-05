@@ -56,7 +56,7 @@ it("keeps the reconciliation dialogue and a real question, then closes the same 
     expect(JSON.parse(prompts[0]![1]!.content).这一幕的注意处).toEqual(expect.arrayContaining([expect.stringContaining('speaker:"pianpian"')]));
     expect(JSON.parse(prompts[1]![1]!.content).ending).toMatchObject({ reconciliation: "in_progress", safe_reunion: true });
     expect(pending.ending?.phase).toBe("reconciliation");
-    expect(pending.response_point).toEqual({ type: "npc_question_pending", question });
+    expect(pending.response_point).toEqual({ type: "npc_question_pending", question, asker_display_name: "林翩翩" });
     expect(pending.latest_blocks.at(-1)).toMatchObject({ text: firstLine, speaker: { speaker_id: "pianpian" } });
     expect(pending.allowed_commands).not.toContain("continue_narration");
 
@@ -91,7 +91,7 @@ it("retries the Writer for missing reconciliation attribution and records the sp
     const runtime = await createFixtureRuntime({ sqlite, secrets: memorySecrets(), storySource, http: {
       async request(req) {
         const { messages } = JSON.parse(req.body!) as { messages: { content: string }[] };
-        prompts.push(messages[0]!.content);
+        prompts.push(messages[0]!.content + "\n" + messages[1]!.content);
         const content = JSON.stringify(replies.shift());
         return { status: 200, headers: {}, text: JSON.stringify({ choices: [{ message: { content } }] }) };
       },
@@ -185,7 +185,7 @@ it.each([
     const runtime = await createFixtureRuntime({ sqlite, secrets: memorySecrets(), storySource, http: {
       async request(req) {
         const { messages } = JSON.parse(req.body!) as { messages: { content: string }[] };
-        prompts.push(messages[0]!.content);
+        prompts.push(messages[0]!.content + "\n" + messages[1]!.content);
         const content = JSON.stringify(prompts.at(-1)!.startsWith("【正文生成】") ? {
           blocks: [{ kind: "narration", text: evidence }],
         } : {

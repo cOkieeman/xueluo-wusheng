@@ -15,6 +15,7 @@ const fields = new Set(`
   first_entry disguised_residence_visit recognized_pianpian inquiry verified_at original_records summons_attended illness_reported
   courtyard_moved sachet held_by last_handoff left_estate departed_via fate_due_at_departure zhiyou_alive duoduo duoduo_news_known
   closure_ready reconciliation reconciliation_notes
+  asker_display_name until waited_minutes identified shared_knowledge publicly_known previously_disclosed
   choices candidates finish_reason finishReason message content parts thought stop_reason
 `.trim().split(/\s+/));
 const issueCodes = new Set<string>(Object.values(ZodIssueCode));

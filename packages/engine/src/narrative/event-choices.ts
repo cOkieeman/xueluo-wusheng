@@ -33,6 +33,7 @@ const contactMeaning: Record<ContactEvent["mode"], string> = {
 };
 
 const calendarMeaning: Partial<Record<CalendarMilestone, string>> = {
+  player_first_sleep: "知宥确已首次睡着并经历扬州旧梦，准备睡或单纯等候不算",
   return_order_received: "回令实际送达并被接收",
   inquiry_order_received: "调查令实际送达并被接收",
   courtyard_notified: "偏院实际收到新的交代",
@@ -72,6 +73,10 @@ export function buildEventChoices(
     if (locationLabel) offer(event, moveMeaning[event.method] + locationLabel);
   }
   for (const event of preset.scene_contacts) offer(event, contactMeaning[event.mode]);
+  if ("calendar_events" in preset) for (const event of preset.calendar_events ?? []) {
+    const meaning = calendarMeaning[event.milestone];
+    if (meaning) offer(event, meaning);
+  }
   return choices;
 }
 

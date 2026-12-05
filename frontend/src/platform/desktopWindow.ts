@@ -19,8 +19,17 @@ export interface XueluoDesktopBridge {
     provider: 'openai_compatible' | 'gemini' | 'anthropic' | null;
     model: string | null;
     active: boolean;
+    active_id: string | null;
+    profiles: Array<{
+      id: string;
+      label: string;
+      provider: 'openai_compatible' | 'gemini' | 'anthropic';
+      model: string;
+      active: boolean;
+    }>;
   }>;
-  activateBuiltinModel?(): Promise<{ ok: boolean; data?: unknown; error?: unknown }>;
+  activateBuiltinModel?(profileId?: string): Promise<{ ok: boolean; data?: unknown; error?: unknown }>;
+  exportDiagnostics?(campaignId: string): Promise<{ ok: boolean; data?: unknown; error?: string }>;
   subscribeEvents(
     campaignId: string,
     afterCursor: number,

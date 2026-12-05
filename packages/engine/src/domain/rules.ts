@@ -16,6 +16,15 @@ export function canEavesdrop(state: WorldState, command: PlayerCommand): boolean
     (overhear.test(text) || (listen.test(text) && queueTalk.test(text)));
 }
 
+export function gateRisk(state: WorldState, command: PlayerCommand): "conceal_fever" | "flee_guard" | undefined {
+  if (state.location !== "yongding_gate" || !state.gate_queue || command.command_type !== "player_action") return;
+  const { text } = command.payload;
+  if (/^(?:如果|若|要是)|(?:不想|不打算|并未|没有|放弃)(?:再|去)?(?:抹|用雪|蒙混|逃|拔腿)/u.test(text.trim())) return;
+  if (/雪/u.test(text) && /抹|敷/u.test(text) && /额头|额上/u.test(text) &&
+      /蒙混|瞒过|骗过|摸不出.{0,8}(?:热|烧)/u.test(text)) return "conceal_fever";
+  if (/(?:守卫|官差|兵丁).{0,12}(?:拦|抓|阻)/u.test(text) && /拔腿|脱身|逃跑|逃走|逃出/u.test(text)) return "flee_guard";
+}
+
 export function usefulOrdinaryRoll(proposal: DecisionProposal, specialty: Specialty | null): boolean {
   const bonus = specialty && specialty === proposal.specialty_key ? 2 : 0;
   const maximum = specialty === null && proposal.specialty_key ? 22 : 20 + bonus;

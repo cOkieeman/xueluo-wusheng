@@ -1,5 +1,5 @@
 {
-  "manifest_version": "0.5.0",
+  "manifest_version": "0.6.0",
   "story_version": "v20.0",
   "note": "Public technical asset manifest. Contains no private trigger conditions, GM notes, or source paths.",
   "assets": {
@@ -10,12 +10,12 @@
       "width": 967,
       "height": 2160,
       "orientation": "portrait",
-      "focal_x": 0.5,
-      "focal_y": 0.16,
+      "focal_x": 0.53,
+      "focal_y": 0.17,
       "expression_label": "通常",
       "s02_whitelisted": true,
-      "is_temporary_demo": true,
-      "version": "demo-v0.1"
+      "is_temporary_demo": false,
+      "version": "winter-sumptuous-v0.6.0"
     },
     "char_pianpian_exp_02": {
       "asset_id": "char_pianpian_exp_02",
@@ -24,12 +24,12 @@
       "width": 967,
       "height": 2160,
       "orientation": "portrait",
-      "focal_x": 0.5,
-      "focal_y": 0.16,
+      "focal_x": 0.53,
+      "focal_y": 0.17,
       "expression_label": "媚笑",
       "s02_whitelisted": false,
-      "is_temporary_demo": true,
-      "version": "demo-v0.1"
+      "is_temporary_demo": false,
+      "version": "winter-sumptuous-v0.6.0"
     },
     "char_pianpian_exp_03": {
       "asset_id": "char_pianpian_exp_03",
@@ -38,12 +38,12 @@
       "width": 967,
       "height": 2160,
       "orientation": "portrait",
-      "focal_x": 0.5,
-      "focal_y": 0.16,
+      "focal_x": 0.53,
+      "focal_y": 0.17,
       "expression_label": "惊愕",
       "s02_whitelisted": true,
-      "is_temporary_demo": true,
-      "version": "demo-v0.1"
+      "is_temporary_demo": false,
+      "version": "winter-sumptuous-v0.6.0"
     },
     "char_pianpian_exp_04": {
       "asset_id": "char_pianpian_exp_04",
@@ -52,12 +52,12 @@
       "width": 967,
       "height": 2160,
       "orientation": "portrait",
-      "focal_x": 0.5,
-      "focal_y": 0.16,
+      "focal_x": 0.53,
+      "focal_y": 0.17,
       "expression_label": "娇羞",
       "s02_whitelisted": false,
-      "is_temporary_demo": true,
-      "version": "demo-v0.1"
+      "is_temporary_demo": false,
+      "version": "winter-sumptuous-v0.6.0"
     },
     "char_pianpian_exp_05": {
       "asset_id": "char_pianpian_exp_05",
@@ -66,12 +66,12 @@
       "width": 967,
       "height": 2160,
       "orientation": "portrait",
-      "focal_x": 0.5,
-      "focal_y": 0.16,
+      "focal_x": 0.53,
+      "focal_y": 0.17,
       "expression_label": "斜瞟",
       "s02_whitelisted": false,
-      "is_temporary_demo": true,
-      "version": "demo-v0.1"
+      "is_temporary_demo": false,
+      "version": "winter-sumptuous-v0.6.0"
     },
     "char_pianpian_exp_06": {
       "asset_id": "char_pianpian_exp_06",
@@ -80,12 +80,12 @@
       "width": 967,
       "height": 2160,
       "orientation": "portrait",
-      "focal_x": 0.5,
-      "focal_y": 0.16,
+      "focal_x": 0.53,
+      "focal_y": 0.17,
       "expression_label": "疲惫",
       "s02_whitelisted": true,
-      "is_temporary_demo": true,
-      "version": "demo-v0.1"
+      "is_temporary_demo": false,
+      "version": "winter-sumptuous-v0.6.0"
     },
     "char_pianpian_exp_07": {
       "asset_id": "char_pianpian_exp_07",
@@ -94,12 +94,12 @@
       "width": 967,
       "height": 2160,
       "orientation": "portrait",
-      "focal_x": 0.5,
-      "focal_y": 0.16,
+      "focal_x": 0.53,
+      "focal_y": 0.17,
       "expression_label": "莞尔一笑",
       "s02_whitelisted": true,
-      "is_temporary_demo": true,
-      "version": "demo-v0.1"
+      "is_temporary_demo": false,
+      "version": "winter-sumptuous-v0.6.0"
     },
     "char_pianpian_exp_08": {
       "asset_id": "char_pianpian_exp_08",
@@ -108,12 +108,12 @@
       "width": 967,
       "height": 2160,
       "orientation": "portrait",
-      "focal_x": 0.5,
-      "focal_y": 0.16,
+      "focal_x": 0.53,
+      "focal_y": 0.17,
       "expression_label": "苦笑",
       "s02_whitelisted": true,
-      "is_temporary_demo": true,
-      "version": "demo-v0.1"
+      "is_temporary_demo": false,
+      "version": "winter-sumptuous-v0.6.0"
     },
     "char_pianpian_exp_09": {
       "asset_id": "char_pianpian_exp_09",
@@ -122,12 +122,12 @@
       "width": 967,
       "height": 2160,
       "orientation": "portrait",
-      "focal_x": 0.5,
-      "focal_y": 0.16,
+      "focal_x": 0.53,
+      "focal_y": 0.17,
       "expression_label": "微笑",
       "s02_whitelisted": true,
-      "is_temporary_demo": true,
-      "version": "demo-v0.1"
+      "is_temporary_demo": false,
+      "version": "winter-sumptuous-v0.6.0"
     },
     "char_pianpian_exp_10": {
       "asset_id": "char_pianpian_exp_10",
@@ -136,12 +136,12 @@
       "width": 967,
       "height": 2160,
       "orientation": "portrait",
-      "focal_x": 0.5,
-      "focal_y": 0.16,
+      "focal_x": 0.53,
+      "focal_y": 0.17,
       "expression_label": "担忧",
       "s02_whitelisted": true,
-      "is_temporary_demo": true,
-      "version": "demo-v0.1"
+      "is_temporary_demo": false,
+      "version": "winter-sumptuous-v0.6.0"
     },
     "char_pianpian_exp_11": {
       "asset_id": "char_pianpian_exp_11",
@@ -150,12 +150,12 @@
       "width": 967,
       "height": 2160,
       "orientation": "portrait",
-      "focal_x": 0.5,
-      "focal_y": 0.16,
+      "focal_x": 0.53,
+      "focal_y": 0.17,
       "expression_label": "无奈",
       "s02_whitelisted": true,
-      "is_temporary_demo": true,
-      "version": "demo-v0.1"
+      "is_temporary_demo": false,
+      "version": "winter-sumptuous-v0.6.0"
     },
     "char_pianpian_exp_12": {
       "asset_id": "char_pianpian_exp_12",
@@ -164,12 +164,12 @@
       "width": 967,
       "height": 2160,
       "orientation": "portrait",
-      "focal_x": 0.5,
-      "focal_y": 0.16,
+      "focal_x": 0.53,
+      "focal_y": 0.17,
       "expression_label": "讥笑",
       "s02_whitelisted": false,
-      "is_temporary_demo": true,
-      "version": "demo-v0.1"
+      "is_temporary_demo": false,
+      "version": "winter-sumptuous-v0.6.0"
     },
     "char_pianpian_exp_13": {
       "asset_id": "char_pianpian_exp_13",
@@ -178,12 +178,12 @@
       "width": 967,
       "height": 2160,
       "orientation": "portrait",
-      "focal_x": 0.5,
-      "focal_y": 0.16,
+      "focal_x": 0.53,
+      "focal_y": 0.17,
       "expression_label": "笑出眼角泪花",
       "s02_whitelisted": false,
-      "is_temporary_demo": true,
-      "version": "demo-v0.1"
+      "is_temporary_demo": false,
+      "version": "winter-sumptuous-v0.6.0"
     },
     "char_pianpian_exp_14": {
       "asset_id": "char_pianpian_exp_14",
@@ -192,12 +192,12 @@
       "width": 967,
       "height": 2160,
       "orientation": "portrait",
-      "focal_x": 0.5,
-      "focal_y": 0.16,
+      "focal_x": 0.53,
+      "focal_y": 0.17,
       "expression_label": "委屈",
       "s02_whitelisted": true,
-      "is_temporary_demo": true,
-      "version": "demo-v0.1"
+      "is_temporary_demo": false,
+      "version": "winter-sumptuous-v0.6.0"
     },
     "char_pianpian_exp_15": {
       "asset_id": "char_pianpian_exp_15",
@@ -206,12 +206,12 @@
       "width": 967,
       "height": 2160,
       "orientation": "portrait",
-      "focal_x": 0.5,
-      "focal_y": 0.16,
+      "focal_x": 0.53,
+      "focal_y": 0.17,
       "expression_label": "自嘲",
       "s02_whitelisted": true,
-      "is_temporary_demo": true,
-      "version": "demo-v0.1"
+      "is_temporary_demo": false,
+      "version": "winter-sumptuous-v0.6.0"
     },
     "bg_yongding_gate_dusk": {
       "asset_id": "bg_yongding_gate_dusk",

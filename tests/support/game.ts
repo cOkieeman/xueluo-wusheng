@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { vi } from "vitest";
+import { expect, vi } from "vitest";
 
 import {
   PlayerCommandSchema,
@@ -32,6 +32,13 @@ export const storySource: StorySourceLoader = {
 export const offlineHttp: HttpTransport = {
   request: async () => { throw new Error("Tests require an injected narrator"); },
 };
+
+export function expectPromptRepair(original: string, retry: string): string {
+  expect(retry.startsWith(original.slice(0, -1) + ',"上一份回复未通过校验":')).toBe(true);
+  const correction = (JSON.parse(retry) as { 上一份回复未通过校验: string[] }).上一份回复未通过校验;
+  expect(correction.length).toBeGreaterThan(0);
+  return correction.join("\n");
+}
 
 export function memorySecrets(): SecretStore {
   const values = new Map<string, string>();

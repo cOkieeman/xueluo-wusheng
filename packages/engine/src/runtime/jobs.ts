@@ -10,6 +10,7 @@ import { makeDecision, resolveFateRoll } from "../domain/rules.js";
 import { finalizeEndingTurn } from "../domain/ending-turn.js";
 import { ModelError } from "../providers/index.js";
 import { summarizeZodIssues } from "../narrative/diagnostics.js";
+import { storyHistoryCharacters } from "../narrative/writer.js";
 import { ensureFateChoice } from "./fate.js";
 import { decisionView, failure, GameRuntimeError, loadBranch, loadCandidate, loadDecision, loadTurn, readingResponse } from "./projection.js";
 import { newId } from "./records.js";
@@ -160,11 +161,19 @@ export class JobRunner {
       const attempt: AttemptRow = { campaign_id: campaignId, generation_attempt_id, job_id: job.job_id, turn_id: turnId, status: "running" };
       const decision = await loadDecision(tx, campaignId, turn);
       const history: StoryContext["history"] = [];
-      let previous: CandidateRow | null = null;
-      for (const candidateId of turn.parent_history.slice(-4)) {
-        previous = await loadCandidate(tx, campaignId, candidateId);
-        history.push(...displayBlocks(branch, previous));
+      const previousId = turn.parent_history.at(-1);
+      const previous = previousId ? await loadCandidate(tx, campaignId, previousId) : null;
+      let remaining = storyHistoryCharacters;
+      for (let i = turn.parent_history.length - 1, oldest = Math.max(0, i - 31); i >= oldest && remaining > 0; i--) {
+        const candidate = i === turn.parent_history.length - 1 ? previous! : await loadCandidate(tx, campaignId, turn.parent_history[i]!);
+        const blocks = displayBlocks(branch, candidate);
+        remaining -= blocks.reduce((total, block) => total + block.text.length, 0);
+        history.unshift(...blocks);
       }
+      const state = turn.parent_state;
+      const shared = new Set([...state.facts, ...(state.shared_knowledge ?? [])]);
+      const unattributed = [...new Set(Object.values(state.knowledge).flat())].filter(fact => !shared.has(fact));
+      const previouslyDisclosed = await tx.disclosedLegacyKnowledge(campaignId, turn.parent_history, unattributed);
       job.attempt_id = generation_attempt_id;
       job.token = newId("claim_");
       job.status = "running";
@@ -179,7 +188,8 @@ export class JobRunner {
       return { job, displayedResponse, previewOnly: job.mode === "regenerate" && turn.adopted_id !== null, context: {
         story_version: campaign.story_version, campaign_id: campaignId, branch_id: branch.branch_id, turn_id: turnId,
         generation_attempt_id, state_version: branch.state_version, session_revision: campaign.session_revision,
-        command: turn.command, state: turn.parent_state, history,
+        command: turn.command, state, history,
+        ...(previouslyDisclosed.length ? { previously_disclosed: previouslyDisclosed.slice(-1000) } : {}),
         ...(turn.fact_edit ? { fact_edit: turn.fact_edit } : {}),
         ...(decision?.raw_roll != null ? { decision: decisionView(decision) } : {}),
         ...(turn.fate?.raw_roll != null ? { fate: { survived: resolveFateRoll(turn.fate.raw_roll) === "survives" } } : {}),

@@ -64,7 +64,7 @@ describe("ordinary action time authorization", () => {
       expect(recorded).toContainEqual({ type: "story_time_advanced", minutes: 3 });
       expect(recorded.some((event) => event.type === "time_elapsed")).toBe(false);
       expect(after.scene_meta).toEqual(before.scene_meta);
-      expect(after.response_point).toEqual({ type: "npc_question_pending", question });
+      expect(after.response_point).toEqual({ type: "npc_question_pending", question, asker_display_name: "守卫" });
       expect(after.latest_blocks.at(-1)?.text).toBe(question);
     },
   );
@@ -83,7 +83,7 @@ describe("ordinary action time authorization", () => {
     expect(settled).toMatchObject({ phase: "committed", error: null });
     expect(recorded.filter((event) => event.type === "story_time_advanced")).toEqual(timing.events);
     expect(after.scene_meta.time_of_day).toBe("夜里");
-    expect(after.response_point).toEqual({ type: "npc_question_pending", question });
+    expect(after.response_point).toEqual({ type: "npc_question_pending", question, asker_display_name: "守卫" });
   });
   it.each([
     {

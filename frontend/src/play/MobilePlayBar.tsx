@@ -28,7 +28,7 @@ interface MobilePlayBarProps {
   onSend: () => void;
   onQuickAction: (text: string) => void;
   onContinue: () => void;
-  onFastForward: (minutes: number) => void;
+  onFastForward: (minutes: number, until?: string) => void;
   onRegenerate: () => void;
   onStop: () => void;
   onOpenStatus: () => void;
@@ -87,6 +87,8 @@ export function MobilePlayBar({
   const [composing, setComposing] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [ffExpanded, setFfExpanded] = useState(false);
+  const [ffUntil, setFfUntil] = useState('');
+  const [ffComposing, setFfComposing] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
 
@@ -131,16 +133,31 @@ export function MobilePlayBar({
     (snapshot.latest_candidates?.length ?? 0) > 0 ||
     snapshot.allowed_commands.includes('regenerate_latest');
 
+  const canRewriteFailedTurn =
+    (snapshot.turn_phase === 'failed' || snapshot.turn_phase === 'stopped') &&
+    snapshot.allowed_commands.includes('player_action');
+
   const actionGateHint = (() => {
-    if (composerMode !== 'action') return null;
+    if (composerMode !== 'action') {
+      if (
+        (snapshot.turn_phase === 'failed' || snapshot.turn_phase === 'stopped') &&
+        !snapshot.allowed_commands.includes('ooc_question')
+      ) {
+        return '本轮未落笔，请先切回行动改写重发或点「重试本轮」';
+      }
+      return null;
+    }
     if (isIntroBlocked) return '请先在上方点击「开始」或「跳过导语」';
     if (snapshot.needs_specialty_setup) return '请先在上方择定一项本事';
     if (snapshot.pending_fate) return '请先在上方完成命运骰掷点';
     if (snapshot.pending_decision && !snapshot.allowed_commands.includes('player_action')) {
       return '请先在上方完成或取消检定';
     }
-    if (snapshot.turn_phase === 'failed' || snapshot.turn_phase === 'stopped') {
-      return '本轮未落笔，可点击上方「重试」或「改写重发」';
+    if (
+      (snapshot.turn_phase === 'failed' || snapshot.turn_phase === 'stopped') &&
+      !canRewriteFailedTurn
+    ) {
+      return '本次骰点已锁定，请点击上方「重试本轮」';
     }
     if (snapshot.ending?.phase === 'finished') {
       return '此卷已终，可前往「旧卷」回溯另开支线';
@@ -148,8 +165,23 @@ export function MobilePlayBar({
     return null;
   })();
 
+  const softRecoveryHint =
+    composerMode === 'action' && canRewriteFailedTurn && draft.trim().length === 0
+      ? '本轮未落笔：可直接改写重发，或点上方「重试本轮」'
+      : null;
+
   const isInputBlocked = Boolean(actionGateHint);
   const quickPrompts = showQuickPrompts ? getDevQuickPrompts(snapshot) : [];
+
+  const submitCustomFastForward = () => {
+    const clean = ffUntil.trim();
+    if (!clean || busy) return;
+    setToolsOpen(false);
+    setFfExpanded(false);
+    setFfUntil('');
+    dismissKeyboard();
+    onFastForward(720, clean);
+  };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (composing || e.nativeEvent.isComposing || e.keyCode === 229) return;
@@ -172,10 +204,10 @@ export function MobilePlayBar({
         onDismiss={onDismissError}
       />
 
-      {/* Only show gate hints when action is blocked (pending-question uses sleek breathing brass dot inside pill) */}
-      {actionGateHint && !busy && (
+      {/* Only show gate hints when action is blocked or failed turn awaits retry/edit */}
+      {(actionGateHint || softRecoveryHint) && !busy && (
         <div className="mobile-bar-notice is-gate" role="status">
-          <span>{actionGateHint}</span>
+          <span>{actionGateHint ?? softRecoveryHint}</span>
         </div>
       )}
 
@@ -230,7 +262,7 @@ export function MobilePlayBar({
             <button
               type="button"
               className={`mobile-tool-tile ${ffExpanded ? 'is-active' : ''}`}
-              disabled={busy || !canContinue}
+              disabled={busy || !canContinue || canRewriteFailedTurn}
               onClick={() => setFfExpanded((v) => !v)}
             >
               <IconClock size={17} />
@@ -265,23 +297,53 @@ export function MobilePlayBar({
             </button>
           </div>
 
-          {ffExpanded && canContinue && (
-            <div className="mobile-ff-row">
-              {FAST_FORWARD_OPTIONS.map((opt) => (
-                <button
-                  key={opt.minutes}
-                  type="button"
-                  className="mobile-ff-chip"
-                  disabled={busy}
-                  onClick={() => {
-                    setToolsOpen(false);
-                    setFfExpanded(false);
-                    onFastForward(opt.minutes);
+          {ffExpanded && canContinue && !canRewriteFailedTurn && (
+            <div className="mobile-ff-wrap">
+              <div className="mobile-ff-row">
+                {FAST_FORWARD_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.minutes}
+                    type="button"
+                    className="mobile-ff-chip"
+                    disabled={busy}
+                    onClick={() => {
+                      setToolsOpen(false);
+                      setFfExpanded(false);
+                      onFastForward(opt.minutes);
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <div className="mobile-ff-custom">
+                <input
+                  type="text"
+                  className="mobile-ff-custom-input"
+                  value={ffUntil}
+                  maxLength={80}
+                  onChange={(e) => setFfUntil(e.target.value)}
+                  onCompositionStart={() => setFfComposing(true)}
+                  onCompositionEnd={() => setFfComposing(false)}
+                  onKeyDown={(e) => {
+                    if (ffComposing || e.nativeEvent.isComposing || e.keyCode === 229) return;
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      submitCustomFastForward();
+                    }
                   }}
+                  placeholder="快进到… 如：城门打开 / 天亮"
+                  aria-label="自定义快进目标时点"
+                />
+                <button
+                  type="button"
+                  className="mobile-ff-custom-go"
+                  disabled={busy || ffUntil.trim().length === 0}
+                  onClick={submitCustomFastForward}
                 >
-                  {opt.label}
+                  前往
                 </button>
-              ))}
+              </div>
             </div>
           )}
         </div>
@@ -346,10 +408,10 @@ export function MobilePlayBar({
             actionGateHint
               ? actionGateHint
               : composerMode === 'ooc'
-                ? '向主持场外发问…'
+                ? '向主持场外发问（不推时间）…'
                 : snapshot.pending_question
                   ? `回复${snapshot.pending_question.asker_display_name}…`
-                  : '说点什么，或写下行动…'
+                  : '写下言行，或（括号问环境）…'
           }
           aria-label={composerMode === 'ooc' ? '场外发问' : '行动与对白'}
         />

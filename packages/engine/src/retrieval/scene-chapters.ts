@@ -47,8 +47,16 @@ export function sceneChapters(ctx: StoryContext, text: string) {
     chapters.add("板车行到庙门");
     chapters.add("抵达与值守");
   }
-  if (/睡|入梦/.test(text) && !calendarHas(state, "player_first_sleep")) chapters.add(eventChapters.firstSleep);
-  if (state.location === "pox_temple" && date.month === 2 && date.day === 12) chapters.add(eventChapters.rendezvous);
+  if (/客栈|客店|投宿|住宿|住店|住处|掌柜|安歇|歇脚|睡|过夜/u.test(text)) {
+    chapters.add("三、住处与登记");
+    if (!calendarHas(state, "player_first_sleep")) chapters.add(eventChapters.firstSleep);
+  }
+  if (date.month === 2 && (date.day === 11 || date.day === 12) &&
+      (["pox_temple", "pox_temple_laundry", "observation_ward"].includes(state.location) ||
+        /痘神庙|上香|烧香|进庙|礼佛|祈福/u.test(text))) {
+    chapters.add("5.3a 二月十一 那一眼");
+    if (date.day === 12) chapters.add(eventChapters.rendezvous);
+  }
   if (/老林头|火德观/.test(text)) chapters.add(eventChapters.oldLin);
   if (/香囊/.test(text)) chapters.add(eventChapters.sachet);
   if (/花朝|赴宴|献舞/.test(text) && date.month === 2 && date.day === 15) chapters.add(eventChapters.outing);
@@ -90,10 +98,10 @@ export function illustrationsForRequest(ctx: StoryContext, input: string) {
   for (const id of possibleIllustrations(ctx.state)) ids.add(id);
   if (ctx.command.command_type !== "player_action") return ids;
   const { date, minute_of_day } = getStoryMoment(ctx.state);
-  const actualMove = /去|来到|前往|走(?:近|向|进|到)|进(?:府|门|殿)|看(?:向|见)|望(?:向|见)|站到|凑近|见她/.test(input);
+  const actualMove = /去|来到|前往|走(?:近|向|进|到)|进(?:府|门|殿|庙)|看(?:向|见)|望(?:向|见)|站到|凑近|见她|上香|烧香|礼佛|祈福/u.test(input);
   if (actualMove && date.month === 2) {
     if (date.day === 11 && /拾衣|晾衣/.test(input)) ids.add("cg01");
-    if ((date.day === 11 || date.day === 12) && /痘神庙|拜神|礼拜|神像|殿里/.test(input)) { ids.add("cg02"); ids.add("cg03"); }
+    if ((date.day === 11 || date.day === 12) && /痘神庙|拜神|礼拜|神像|殿里|上香|烧香|进庙|庙里|礼佛|祈福/u.test(input)) { ids.add("cg02"); ids.add("cg03"); }
     if ((date.day === 13 || date.day === 14) && /乔装|法事|道士|王府/.test(input)) ids.add("cg04");
     if (date.day === 15 && minute_of_day >= 1080 && minute_of_day < 1200 && /王府|献舞|梳妆/.test(input)) ids.add("cg05");
   }

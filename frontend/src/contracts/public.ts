@@ -408,12 +408,22 @@ export interface ListModelsResult {
   message: string;
 }
 
+export interface BuiltinModelProfileSummary {
+  id: string;
+  label: string;
+  provider: ModelProviderKind;
+  model: string;
+  active: boolean;
+}
+
 export interface BuiltinModelStatus {
   available: boolean;
   label: string;
   provider: ModelProviderKind | null;
   model: string | null;
   active: boolean;
+  active_id: string | null;
+  profiles: BuiltinModelProfileSummary[];
 }
 
 export interface SaveArchiveBundle {
@@ -477,5 +487,5 @@ export interface GameRuntimePort {
   testModelConnection(override?: SaveModelConfigInput): Promise<ConnectionTestResult>;
   listAvailableModels(input: ListModelsInput): Promise<ListModelsResult>;
   getBuiltinModelStatus(): Promise<BuiltinModelStatus>;
-  activateBuiltinModel(): Promise<PublicModelConfig>;
+  activateBuiltinModel(profileId?: string): Promise<PublicModelConfig>;
 }

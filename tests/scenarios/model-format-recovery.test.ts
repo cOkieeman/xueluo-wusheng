@@ -3,8 +3,41 @@ import type { HttpRequest } from "@xueluo/contracts/ports";
 import { createGameRuntime } from "@xueluo/engine";
 import { internalFixtures } from "../../packages/contracts/src/fixtures/internal.js";
 import { createFixtureRuntime } from "../../packages/engine/src/runtime/testing.js";
-import { memorySecrets, offlineHttp, storySource, submit, waitState, waitTurn } from "../support/game.js";
+import { expectPromptRepair, memorySecrets, offlineHttp, storySource, submit, waitState, waitTurn } from "../support/game.js";
 import { createSqliteSandbox } from "../support/sqlite-sandbox.js";
+
+it.each(["anthropic", "openai_compatible"] as const)("keeps %s reasoning out of committed Writer and Extractor data", async provider => {
+  const sandbox = await createSqliteSandbox();
+  try {
+    const sqlite = sandbox.open();
+    const prose = "近处有人掸掉了肩上的雪。";
+    const privateDraft = "思考草稿：这句话必须被丢弃";
+    const answers = [
+      { blocks: [{ kind: "narration", text: prose }] },
+      { events: [], response_point: { type: "free_action" } },
+    ];
+    const request = vi.fn(async (_request: HttpRequest) => {
+      const answer = JSON.stringify(answers.shift());
+      const body = provider === "anthropic"
+        ? { stop_reason: "end_turn", content: [{ type: "thinking", thinking: privateDraft }, { type: "text", text: answer }] }
+        : { choices: [{ finish_reason: "stop", message: { content: "<think>" + privateDraft + "</think>\n" + answer } }] };
+      return { status: 200, headers: {}, text: JSON.stringify(body) };
+    });
+    const runtime = await createGameRuntime({ sqlite, http: { request }, secrets: memorySecrets(), storySource });
+    await runtime.saveModelConfig({ provider, base_url: "https://example.test", model: "test", api_key: "test-only" });
+    const initial = await runtime.createCampaign({});
+    const action = await submit(runtime, initial, { command_type: "player_action", payload: { text: "我看看队伍前边。" } });
+    const turn = await waitTurn(runtime, initial.campaign_id, action.turn_id!, t => t.phase === "committed" || t.phase === "failed");
+    expect(turn.phase).toBe("committed");
+    expect(request).toHaveBeenCalledTimes(2);
+    const snapshot = await runtime.getPlayerState(initial.campaign_id);
+    expect(snapshot.latest_blocks).toEqual(expect.arrayContaining([expect.objectContaining({ text: prose })]));
+    const stored = await sqlite.query("SELECT payload FROM xl_candidates WHERE campaign_id=?", [initial.campaign_id]);
+    expect(JSON.stringify({ snapshot, turn, stored })).not.toMatch(/<think>|思考草稿/u);
+  } finally {
+    await sandbox.dispose();
+  }
+});
 
 it("repairs the tutorial proposal and commits the locked GM roll without another model request", async () => {
   const sandbox = await createSqliteSandbox();
@@ -42,8 +75,8 @@ it("repairs the tutorial proposal and commits the locked GM roll without another
     expect(prompts.map(({ system }) => system.match(/^【[^】]+】/u)?.[0])).toEqual([
       "【正文生成】", "【协议提取】", "【协议提取】",
     ]);
-    expect(prompts[2]!.user).toEqual(prompts[1]!.user);
-    expect(prompts[2]!.system).toContain("本轮玩家已主动细听");
+    expect(expectPromptRepair(prompts[1]!.user, prompts[2]!.user)).toContain("本轮玩家已主动细听");
+    expect(prompts[2]!.system).toBe(prompts[1]!.system);
     const snapshot = await runtime.getPlayerState(cid);
     expect(snapshot.latest_blocks.some(block => block.kind === "narration" && block.text.includes("旗人十个里头要死八九个"))).toBe(true);
     expect(snapshot.latest_blocks.filter(block => block.kind === "decision_result")).toHaveLength(1);

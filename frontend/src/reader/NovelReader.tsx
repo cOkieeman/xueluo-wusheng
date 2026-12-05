@@ -489,7 +489,7 @@ export function NovelReader({
               {snapshot.turn_phase === 'stopped' ? '本轮生成已中止' : '本轮未能完成落笔'}
             </span>
             <div className="turn-recovery-actions">
-              {onRestoreInput && (
+              {onRestoreInput && snapshot.allowed_commands.includes('player_action') && (
                 <button
                   type="button"
                   className="btn btn-subtle"

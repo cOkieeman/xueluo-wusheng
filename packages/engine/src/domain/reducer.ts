@@ -39,7 +39,12 @@ export function reduceEvent(state: WorldState, event: WorldEvent): WorldState {
       return { ...state, elapsed_minutes };
     }
     case "player_observed": return { ...state, facts: add(state.facts, event.fact) };
-    case "npc_learned": return { ...state, knowledge: { ...state.knowledge, [event.npc]: add(state.knowledge[event.npc] ?? [], event.fact) } };
+    case "npc_learned": {
+      const learned = add(state.knowledge[event.npc] ?? [], event.fact);
+      const shared = event.source === "heard_from_player" || event.publicly_known;
+      return { ...state, knowledge: { ...state.knowledge, [event.npc]: learned },
+        ...(shared ? { shared_knowledge: add(state.shared_knowledge ?? [], event.fact).slice(-1000) } : {}) };
+    }
     case "npc_reflected": return { ...state, reflection: add(state.reflection, event.observation) };
     case "help_offered": return { ...state, relationships: "offered" };
     case "help_considered": return { ...state, relationships: "considering" };

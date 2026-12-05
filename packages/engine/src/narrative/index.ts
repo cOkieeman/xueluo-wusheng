@@ -7,19 +7,20 @@ import { ZodError, type ZodIssue } from "zod";
 import { ModelError, type ModelService, type ModelSettings } from "../providers/index.js";
 import { charactersPath, manualPath, type StoryIndex } from "../retrieval/index.js";
 import { illustrationsForRequest, sceneChapters } from "../retrieval/scene-chapters.js";
+import { loadStandingGuidance, loadStoryGuidance } from "../retrieval/story-guidance.js";
 import { illustrations } from "../domain/scene-illustrations.js";
-import { calendarNarrativeContext, getStoryMoment } from "../domain/calendar.js";
+import { calendarNarrativeContext } from "../domain/calendar.js";
 import { fastForwardBudget, maxPlayerActionMinutes } from "../domain/fast-forward.js";
-import { fastForwardQuestion } from "../domain/fast-forward-boundary.js";
+import { fastForwardQuestion, narratedMinutes, rememberWait } from "../domain/fast-forward-boundary.js";
 import { endingFor } from "../domain/ending.js";
-import { InvalidProposal } from "../domain/narrative.js";
+import { InvalidProposal, pianpianName } from "../domain/narrative.js";
 import { sourceFingerprint, summarizeZodIssues } from "./diagnostics.js";
 import { buildTurnPreset } from "./turn-preset.js";
 import { decodeModelOutput, discardUnavailablePresentation, ModelOutputSyntaxError } from "./model-output.js";
 import { DepartureEvidenceReferenceError, resolveDepartureEvidenceReferences } from "./departure-evidence.js";
 import { buildExtractorInstructions, departureEvidenceInstructions } from "./prompt-instructions.js";
-import { buildWriterPrompt, parseWriterOutput, WriterOutputError } from "./writer.js";
-import { missingTeachingDecision } from "./extraction-check.js";
+import { buildWriterPrompt, parseWriterDraft, trimWriterSignoff, storyHistoryCharacters, WriterOutputError } from "./writer.js";
+import { missingGateRiskDecision, missingTeachingDecision } from "./extraction-check.js";
 import { buildEventChoices, EventChoiceError, resolveEventChoices, type EventChoice } from "./event-choices.js";
 
 export interface NarrativeTrace {
@@ -32,75 +33,42 @@ export interface NarrativeTrace {
 
 const sourceErrorCodes = new Set(["STORY_SECTION_NOT_FOUND", "STORY_SOURCE_UNAVAILABLE", "INVALID_STORY_SOURCE",
   "INVALID_STORY_ENTRY", "INVALID_STORY_QUERY", "STORY_BYTES_UNAVAILABLE"]);
+const maxNarrativePromptCharacters = 96_000;
+
+type Excerpt = { ref: string; text: string; truncated: boolean };
 
 export async function buildStoryContext(index: StoryIndex, input: StoryContext) {
   const ctx = StoryContextSchema.parse(input);
-  const excerpts: { ref: string; text: string; truncated: boolean }[] = [];
+  const standing: Excerpt[] = [];
+  const excerpts: Excerpt[] = [];
+  const turnExcerpts: Excerpt[] = [];
   const loadedRefs = new Set<string>();
-  async function chapter(path: typeof manualPath | typeof charactersPath, titleOrAnchor: string, max = 2400) {
-    const source = await index.section(path, titleOrAnchor);
-    const ref = path + "#" + source.title;
-    if (loadedRefs.has(ref)) return;
-    loadedRefs.add(ref);
-    excerpts.push({ ref, text: source.text.slice(0, max), truncated: source.text.length > max });
+  function addChapter(target: Excerpt[]) {
+    return async (path: typeof manualPath | typeof charactersPath, titleOrAnchor: string, max = Infinity) => {
+      const source = await index.section(path, titleOrAnchor);
+      const ref = path + "#" + source.title;
+      if (loadedRefs.has(ref)) return;
+      loadedRefs.add(ref);
+      target.push({ ref, text: source.text.slice(0, max), truncated: source.text.length > max });
+    };
   }
-  await chapter(manualPath, "1.1 玩家授权与NPC行动");
-  await chapter(manualPath, "1.2 事实与知识", 1200);
+  const chapter = addChapter(excerpts);
+  const turnChapter = addChapter(turnExcerpts);
+  const ooc = ctx.command.command_type === "ooc_question";
   const playerText = "text" in ctx.command.payload ? ctx.command.payload.text : "";
-  if (ctx.decision || /判定|掷骰|骰点|难度/.test(playerText)) await chapter(manualPath, "2.2 一颗骰子，两种结果");
-  if (ctx.state.location === "yongding_gate") {
-    await chapter(manualPath, "第二段 前面两人说话");
-    await chapter(manualPath, "第三段 偷听教学");
-  } else if (ctx.state.location === "courtyard" || ctx.state.location === "courtyard_outer_wall" ||
-      ctx.state.visibility === "face_to_face" || ctx.state.visibility === "behind_wall") {
-    await chapter(charactersPath, "一 1649年的起点", 1700);
-    await chapter(charactersPath, "表达、停点和再接话", 800);
-    await chapter(charactersPath, "三、气口：在哪里把这一轮交给玩家", 1800);
-    await chapter(charactersPath, "ref-continuity", 1200);
-    await chapter(manualPath, "6.2 人物意愿与外部可行性", 1000);
-    await chapter(manualPath, "6.3 关键交谈怎样继续", 1200);
-    // These are text retrieval cues, never relationship-state transitions.
-    if (/记得|想起|煎药|送粥|记起来/.test(playerText)) await chapter(charactersPath, "ref-r1", 1500);
-    if (/喜欢你|爱你|心悦|心仪/.test(playerText)) await chapter(charactersPath, "ref-r2", 4400);
-    if (/原计划|停手|报仇|复仇|收手/.test(playerText)) await chapter(charactersPath, "ref-r3", 2600);
-    if (/活下去|舍不得死|想活|跟我走|带你走|同行|为什么非|非得是你|刺杀/.test(playerText)) {
-      await chapter(charactersPath, "ref-r4", 1600);
-      const cal = ctx.state.calendar;
-      const date = getStoryMoment(ctx.state).date;
-      const afterAction = Boolean(
-        cal?.milestones.pianpian_original_action_completed ||
-        cal?.milestones.doduo_onset ||
-        ctx.state.ending?.health === "ill_at_risk" ||
-        date.month > 2 ||
-        (date.month === 2 && date.day > 15),
-      );
-      if (!afterAction) {
-        await chapter(charactersPath, "ref-r41", 3800);
-      } else if (cal?.milestones.courtyard_rules_enforced || cal?.milestones.courtyard_guard_tightened || cal?.milestones.pianpian_questioned) {
-        await chapter(charactersPath, "ref-r44", 1000);
-      } else if (ctx.state.ending?.duoduo_news_known || cal?.milestones.doduo_onset) {
-        await chapter(charactersPath, "ref-r43", 2000);
-      } else {
-        await chapter(charactersPath, "ref-r42", 2800);
-      }
+  if (ooc) {
+    // Read only player-facing references needed to answer this question.
+    if (/判定|掷骰|骰点|难度|加值/u.test(playerText)) await chapter(manualPath, "2.2 一颗骰子，两种结果", 950);
+    if (/选本事|专长|车卡/u.test(playerText)) await chapter(manualPath, "0.3 车卡", 1200);
+    if (/开团前|来京|来北京|北上|来路|同行|这四年|早年经历/u.test(playerText)) {
+      // The opening of 4.1 is the player character's established identity and travel background.
+      await chapter(manualPath, "4.1 方知宥", 250);
     }
-    if (/配得上|敬重|看重|看轻|轻贱|大事|值得|后悔|花魁/.test(playerText)) {
-      await chapter(charactersPath, "ref-r6", 1600);
-    }
-    if (["agreed", "permitted", "completed"].includes(ctx.state.relationships) ||
-        ctx.state.ending?.left_estate || ctx.state.ending?.phase === "reconciliation") {
-      await chapter(charactersPath, "ref-vitality", 600);
-    }
-    if (ctx.state.ending?.phase === "reconciliation") {
-      await chapter(charactersPath, "ref-reconcile", 1600);
-    }
-  } else if (ctx.command.command_type !== "ooc_question") {
-    await chapter(charactersPath, "三、气口：在哪里把这一轮交给玩家", 1800);
+  } else {
+    await loadStandingGuidance(addChapter(standing));
+    await loadStoryGuidance(ctx, playerText, chapter, turnChapter);
+    for (const title of sceneChapters(ctx, playerText)) await chapter(manualPath, title, 3200);
   }
-  if (ctx.state.location === "huode_temple" || /老林头|火德观/.test(playerText)) {
-    await chapter(charactersPath, "lin", 5000);
-  }
-  for (const title of sceneChapters(ctx, playerText)) await chapter(manualPath, title, 3200);
   const cgOptions = [...illustrationsForRequest(ctx, playerText)].map(kind => ({ kind, observed: illustrations[kind].observed }));
   if (cgOptions.length) {
     const source = await index.section(manualPath, "cg");
@@ -111,8 +79,8 @@ export async function buildStoryContext(index: StoryIndex, input: StoryContext) 
       excerpts.push({ ref: manualPath + "#" + kind, text: row, truncated: false });
     }
   }
-  if (playerText && /原作|条目|台词/.test(playerText)) {
-    await chapter(manualPath, "按需查阅原作", 900);
+  if ((ooc ? /原作|条目/u : /原作|条目|台词/u).test(playerText)) {
+    if (!ooc) await turnChapter(manualPath, "按需查阅原作", 900);
     const number = /(?:条目[号 #【\[]*|原作[ #【\[]*)(\d{1,6})(?!\d)/.exec(playerText);
     let id = number ? Number(number[1]) : undefined;
     if (!id) {
@@ -121,11 +89,11 @@ export async function buildStoryContext(index: StoryIndex, input: StoryContext) 
       if (phrase) id = (await index.searchOriginal(phrase, 1))[0]?.id;
     }
     if (id && id <= 117621) for (const entry of await index.originalEntry(id)) {
-      excerpts.push({ ref: "02#" + entry.id, text: entry.text.slice(0, 650), truncated: entry.text.length > 650 });
+      (ooc ? excerpts : turnExcerpts).push({ ref: "02#" + entry.id, text: entry.text.slice(0, 650), truncated: entry.text.length > 650 });
     }
   }
   // Keep canonical facts in the engine. Older lines can be read back from SQLite on subsequent turns.
-  let remaining = 10_000;
+  let remaining = ooc ? 4500 : storyHistoryCharacters;
   const history: { kind: string; text: string; speaker?: string }[] = [];
   for (let i = ctx.history.length - 1; i >= 0 && remaining > 0; i--) {
     const item = ctx.history[i]!;
@@ -135,7 +103,8 @@ export async function buildStoryContext(index: StoryIndex, input: StoryContext) 
   }
   const trace: NarrativeTrace = {
     generation_attempt_id: ctx.generation_attempt_id, state_version: ctx.state_version,
-    session_revision: ctx.session_revision, sources: excerpts.map(s => ({ ref: s.ref, characters: s.text.length, truncated: s.truncated })),
+    session_revision: ctx.session_revision,
+    sources: [...standing, ...excerpts, ...turnExcerpts].map(s => ({ ref: s.ref, characters: s.text.length, truncated: s.truncated })),
     history_omitted: ctx.history.length - history.length,
   };
   const state = ctx.state;
@@ -151,23 +120,30 @@ export async function buildStoryContext(index: StoryIndex, input: StoryContext) 
       .map(location => [location, calendar.scene_locations[location]])),
   } : { ...calendar, inquiry: calendar.inquiry?.basis.kind ?? null };
   const extractContext = {
-    turn_preset: preset,
-    scene: state.scene, location: state.location, visibility: state.visibility,
+    location: state.location, visibility: state.visibility,
     identity_known: state.identity_known, gate_queue: state.gate_queue, gate_tutorial_used: state.gate_tutorial_used,
-    player_specialty: state.player_specialty, response_point: state.response_point, relationship: state.relationships,
-    ...(ctx.command.command_type === "fast_forward" ? { fast_forward_limit_minutes: fastForwardBudget(state, ctx.command.payload.minutes) } : {}),
-    ...(ctx.command.command_type === "player_action" ? { action_time_limit_minutes: maxPlayerActionMinutes } : {}),
+    player_specialty: state.player_specialty, relationship: state.relationships,
     facts: state.facts.slice(-12),
-    decision: ctx.decision, command: { type: ctx.command.command_type, payload: ctx.command.payload },
-    calendar: localCalendar,
     ...(!openingGate ? { ending: { left_estate: ending.left_estate, departed_via: ending.departed_via,
       health: ending.health, outcome: ending.outcome, phase: ending.phase,
       ...(ending.phase === "reconciliation" ? { reconciliation: ending.reconciliation, safe_reunion: ending.safe_reunion } : {}) } } : {}),
     illustration_options: cgOptions,
     source_refs: trace.sources.map(source => source.ref),
+    scene: state.scene, response_point: state.response_point,
+    ...(ctx.command.command_type === "fast_forward" ? { fast_forward_limit_minutes: fastForwardBudget(state, ctx.command.payload.minutes) } : {}),
+    ...(ctx.command.command_type === "player_action" ? {
+      action_time_limit_minutes: maxPlayerActionMinutes,
+      ...(/睡|安歇|过夜/u.test(ctx.command.payload.text) ? {
+        minutes_until_next_dawn: 1440 - calendar.clock.minute_of_day + 360,
+      } : {}),
+    } : {}),
+    decision: ctx.decision, calendar: localCalendar, turn_preset: preset,
+    command: { type: ctx.command.command_type, payload: ctx.command.payload },
   };
-  const writer = buildWriterPrompt(ctx, { history, excerpts: excerpts.filter(({ ref }) => !/#cg\d\d$/u.test(ref)) });
-  if (writer.user.length > 96_000) throw new ModelError("GENERATION_FAILED", "narrative request exceeds context size limit");
+  const writer = buildWriterPrompt(ctx, { history, standing, excerpts, turnExcerpts });
+  if (writer.system.length + writer.user.length > maxNarrativePromptCharacters) {
+    throw new ModelError("GENERATION_FAILED", "narrative request exceeds context size limit");
+  }
   return { writer, extractor: { system: buildExtractorInstructions(ctx, preset, cgOptions.length > 0), context: extractContext }, trace };
 }
 
@@ -179,8 +155,9 @@ class ProposalRejection extends ModelError {
 class WriterReviewRejection extends ProposalRejection {}
 
 const writerReviewCorrections = {
-  player_agency: "正文替知宥作答、同意或作了新的决定。写到必须由玩家亲自回应时停住，只承接玩家已经明确说过或做过的事。",
+  player_agency: "不要替知宥作答或作出新的决定。玩家已授权如实回答、例行登记或回房睡下的部分可以简述，不能替他另作承诺、撒谎或决定。",
   unauthorized_transition: "正文让知宥未经授权换了地点，或跨过了本局尚未成立的关键条件。请停在当前实际进展或下一次交给玩家的选择处。",
+  unresolved_risk: "这个行动有实际风险，而成败仍未判定。写到玩家尝试之后、结果未揭晓时为止，留给填表员提出普通判定。",
 } as const;
 
 function formatCorrection(issues: readonly ZodIssue[], details: string): string {
@@ -204,6 +181,14 @@ function formatCorrection(issues: readonly ZodIssue[], details: string): string 
         break;
       case "decision":
         hints.add("确需新判定才写 decision 对象，并令 events 为空；否则省略它，不写 null。");
+        break;
+      case "fact":
+      case "npc":
+      case "source":
+        hints.add('修正事实对象。只用 {"type":"player_observed","fact":"已见闻的事实"} 或 {"type":"npc_learned","npc":"guard","fact":"先前听见的答复","source":"heard_from_player"}。翩翩本人用 npc:"pianpian"。');
+        break;
+      case "minutes":
+        hints.add('时钟对象只可写 {"type":"story_time_advanced","minutes":60}，按实际已过去的分钟填整数，不附其他键。');
         break;
       case "speaker":
         hints.add("speaker 只可填 pianpian、guard 或真正未辨的 unknown。看院人、车夫等在前一条旁白点明，后续 dialogue 省略 speaker 字段。");
@@ -242,6 +227,9 @@ export function validateProposal(input: unknown, ctx: StoryContext): NarrativePr
     if (["intro_entered", "specialty_selected", "tutorial_used", "response_point_set"].includes(event.type)) {
       reject("proposal events[" + i + "].type is engine-owned: " + event.type, "从 events 中删除引擎专属事件 " + event.type + "，回应点通过 response_point 表达。");
     }
+    if (event.type === "npc_learned" && event.publicly_known) {
+      reject("proposal npc_learned.publicly_known is engine-owned", "从 npc_learned 删除公开来源标记，引擎会核对已公开的原话。");
+    }
   }
   if (ctx.command.command_type === "ooc_question") {
     const hint = "这轮是场外问答，blocks 只放 ooc_answer，events 为空，并省略 decision 和 presentation。";
@@ -257,9 +245,9 @@ export function validateProposal(input: unknown, ctx: StoryContext): NarrativePr
     if (p.decision.difficulty_dc !== 10) reject("proposal gate tutorial difficulty differs from fixed DC", "偷听教学的 difficulty_dc 固定为 10。");
     if (p.decision.specialty_key !== "cunning") reject("proposal gate tutorial specialty differs from fixed specialty", "偷听教学的 specialty_key 固定为 cunning。");
   }
-  if (!ctx.state.identity_known && ctx.state.visibility === "unknown_voice") {
-    if (p.blocks.some(b => /翩翩|林姑娘|林氏|pianpian/i.test(b.text))) reject("proposal block reveals unknown speaker identity", "此时只听见未知声源，正文按可听见的内容描写，省去对方姓名与身份。");
-    if (p.response_point.type === "npc_question_pending" && /翩翩|林姑娘|林氏|pianpian/i.test(p.response_point.question)) {
+  if (p.events.length === 0 && !ctx.state.identity_known && ctx.state.visibility === "unknown_voice") {
+    if (p.blocks.some(b => pianpianName.test(b.text))) reject("proposal block reveals unknown speaker identity", "此时只听见未知声源，正文按可听见的内容描写，省去对方姓名与身份。");
+    if (p.response_point.type === "npc_question_pending" && pianpianName.test(p.response_point.question)) {
       reject("proposal response_point.question reveals unknown speaker identity", "回应点的问句泄露了未辨认的身份。改用玩家实际能听见的内容，省去姓名。");
     }
   }
@@ -329,10 +317,6 @@ function discardRedundantResponseEvents(fields: Record<string, unknown>, questio
   });
 }
 
-function narratedMinutes(text: string): number[] {
-  return Array.from(text.matchAll(/(?<![\d.])([0-9]{1,5})\s*分钟/gu), match => Number(match[1]));
-}
-
 function canClearWaitReference(fields: Record<string, unknown>, blocks: NarrativeProposal["blocks"], index?: number): boolean {
   const last = blocks.at(-1);
   const cited = index === undefined ? blocks.filter(block => block.kind === "dialogue").at(-1) : blocks[index - 1];
@@ -365,7 +349,7 @@ function groundInterruptedWait(proposal: NarrativeProposal, limit: number): Narr
 }
 
 async function extractProposal(text: string, blocks: NarrativeProposal["blocks"], ctx: StoryContext, trace: NarrativeTrace,
-  choices: readonly EventChoice[], hasIllustrationOptions: boolean, dialogue: string | undefined) {
+  choices: readonly EventChoice[], hasIllustrationOptions: boolean, dialogue: string | undefined, waitedMinutes?: number) {
   let input: unknown;
   try { input = decodeModelOutput(text); }
   catch (error) {
@@ -409,7 +393,8 @@ async function extractProposal(text: string, blocks: NarrativeProposal["blocks"]
     if (point && typeof point === "object" && "question_from_block" in point) {
       const index = point.question_from_block;
       if (ctx.command.command_type !== "fast_forward" || !("type" in point) || point.type !== "npc_question_pending" ||
-          Object.keys(point).length !== 2 || typeof index !== "number" || !Number.isInteger(index) || index < 1 || index > blocks.length) {
+          Object.keys(point).some(key => !["type", "question_from_block", "asker_display_name"].includes(key)) ||
+          typeof index !== "number" || !Number.isInteger(index) || index < 1 || index > blocks.length) {
         throw new ProposalRejection("proposal invalid fast-forward question block reference", forwardQuestionCorrection);
       }
       const question = fastForwardQuestion(blocks, index);
@@ -418,21 +403,24 @@ async function extractProposal(text: string, blocks: NarrativeProposal["blocks"]
         else throw new ProposalRejection("proposal fast-forward reference is not an NPC question", forwardQuestionCorrection);
       } else {
         if (index !== blocks.length) throw new InvalidProposal("Fast forward continued past a player choice");
-        fields.response_point = { type: "npc_question_pending", question };
+        fields.response_point = { type: "npc_question_pending", question,
+          ...("asker_display_name" in point ? { asker_display_name: point.asker_display_name } : {}) };
       }
     } else if (point && typeof point === "object" && Object.hasOwn(point, "question_from")) {
       const reference = point as Record<string, unknown>;
       const fastForward = ctx.command.command_type === "fast_forward";
-      if (reference.type !== "npc_question_pending" || typeof reference.question_from !== "string" || Object.keys(reference).length !== 2 ||
+      if (reference.type !== "npc_question_pending" || typeof reference.question_from !== "string" ||
+          Object.keys(reference).some(key => !["type", "question_from", "asker_display_name"].includes(key)) ||
           (fastForward && reference.question_from !== "last_dialogue")) {
         throw new ProposalRejection("proposal question_from has an invalid reference shape",
-          '使用 question_from 时，response_point 只能有 {"type":"npc_question_pending","question_from":"last_dialogue"} 这两个字段。');
+          '使用 question_from 时，response_point 填 {"type":"npc_question_pending","question_from":"last_dialogue"}，可另填已公开的 asker_display_name。');
       }
       if (!dialogue && fastForward && !canClearWaitReference(fields, blocks)) {
         throw new ProposalRejection("proposal question_from does not reference final dialogue",
           forwardQuestionCorrection);
       }
-      fields.response_point = dialogue ? { type: "npc_question_pending", question: dialogue } : { type: "free_action" };
+      fields.response_point = dialogue ? { type: "npc_question_pending", question: dialogue,
+        ...(Object.hasOwn(reference, "asker_display_name") ? { asker_display_name: reference.asker_display_name } : {}) } : { type: "free_action" };
     }
     if (!Object.hasOwn(fields, "sources")) fields.sources = [];
     if (Array.isArray(fields.sources) && fields.sources.every(ref => typeof ref === "string")) {
@@ -450,8 +438,10 @@ async function extractProposal(text: string, blocks: NarrativeProposal["blocks"]
     throw new ProposalRejection("proposal sachet_transfer is missing via",
       'sachet_transfer 的 via 按实际传递路线填 in_person 或 wall_crack。尚未实际交接就省略事件。');
   }
-  return ctx.command.command_type === "fast_forward"
-    ? groundInterruptedWait(proposal, fastForwardBudget(ctx.state, ctx.command.payload.minutes)) : proposal;
+  if (ctx.command.command_type !== "fast_forward") return proposal;
+  if (waitedMinutes === undefined) return groundInterruptedWait(proposal, fastForwardBudget(ctx.state, ctx.command.payload.minutes));
+  rememberWait(proposal, waitedMinutes);
+  return proposal;
 }
 
 export type FixedScript = (ctx: StoryContext) => NarrativeProposal | Promise<NarrativeProposal>;
@@ -489,6 +479,9 @@ const domainCorrections: [string[], string][] = [
     "No elapsed time or actual interruption was established"], "核对玩家授权的时间和行动。等待只计算实际等候的分钟数，遇到问题或相遇就停下，不替玩家赶路、入睡或选择；continue_narration 不额外推进时间。"],
   [["Epilogue cannot rewrite the established outcome", "Unestablished story outcome", "Fate is still unresolved"], "沿用已成立的结局和骰值；命运仍未裁定时，不写生死结果，只写当场能确认的事实。"],
   [["Unexpected decision", "Regeneration cannot reopen a committed decision"], "如本轮玩家行动需要提议 decision，events 必须为空数组 []。已锁定的判定不得提议新的 decision，请按既定成败和后果接写。"],
+  [["Narrated time advance needs a matching event", "Elapsed time overshoots the narrated period"], "按 calendar.clock 计算正文实际抵达的日期和时段。睡到次日清晨参照 minutes_until_next_dawn（即 06:00），别把清晨记成午后。使用 story_time_advanced，先记耗时再记发生于新时点的事件。"],
+  [["Temple recognition needs contact"], '正文已在痘神庙当面认出翩翩。实际抵达事件之后补 {"type":"scene_contact","mode":"face_to_face","identified":true}。'],
+  [["Targeted wait time does not match the narration", "Wait time does not match writer evidence"], "时间事件按 waited_minutes 的原值记，等候为零时省略。如果未提供此字段，则按正文明确写出的实际分钟数记。目标出现时就停，不能用授权上限代替实际耗时。"],
   [["Roll cannot affect the outcome"], "当前骰值范围无法改变结果。省略无实际成败差异的 decision，按已成立事实叙述。"],
   [["Teaching preconditions not met"], "检查是否仍在永定门队伍、玩家是否主动细听且教学尚未发生；条件未齐时省略教学判定。"],
   [["An alternative investigation needs prior corroboration"],
@@ -508,7 +501,12 @@ function privateProposalMetadata(error: InvalidProposal): boolean {
 
 function retryableRejection(error: unknown, ctx: StoryContext): { reason: string; correction: string } | undefined {
   if (error instanceof WriterOutputError) {
-    return { reason: error.message, correction: "只返回格式正确的正文块。非场外回合只写旁白和 NPC 对白；不把玩家原话改成模型替他说的台词。" };
+    const correction = ctx.command.command_type === "ooc_question"
+      ? '只返回 {"blocks":[{"kind":"ooc_answer","text":"答复"}]}。'
+      : ctx.command.command_type === "fast_forward"
+        ? "只输出 blocks 和顶层 waited_minutes。整数分钟须在获准上限内，不写进正文。各块只用 kind、text 和对白的可选 speaker。"
+        : '旁白只写 {"kind":"narration","text":"正文"}；对白只写 kind、text 与可选 speaker。删掉块内外其余属性，不填说话者名字、语气、分析或任何事件数据。';
+    return { reason: error.message, correction };
   }
   if (error instanceof ProposalRejection) return { reason: error.internalReason!, correction: error.correction };
   if (error instanceof ModelError && error.code === "INVALID_PROPOSAL") {
@@ -557,11 +555,14 @@ function retryableRejection(error: unknown, ctx: StoryContext): { reason: string
 const writerCorrections = new Map([
   ["Narrator spoke for the player", "只描写玩家当场所见所闻和他人对白，不能替知宥开口、点头、选择或做动作。"],
   ["Waiting did not authorize a decision on the player's behalf", "只写等候期间当场可感知的变化，不替玩家做决定。"],
+  ["Waiting did not authorize moving or sleeping", "从上一轮已经结束的地方开始，只写原地等候可见可闻的变化。不要补写签字、上楼、出门或睡去。"],
   ["Fast forward continued past a player choice", "NPC 确实向知宥提问时，在那句独立的对白块停下，之后不加任何正文。没有向知宥提问时，写清实际等候耗时。"],
   ["Face is out of sight", "隔墙只写能听见的话、声响和知宥这一侧的可见物。"],
   ["Private narrative material", "删除未可见、未获悉的事实、未辨真名和任何后台内容。仅用当场视听。"],
   ["Private reflection in player prose", "私下想法不能写成知宥可直接读到的事实，只写当面可见的外在表现。"],
   ["Absent character speech", "林翩翩此刻没有可见可闻的接触。不要替她说话，也不要假定已经相见。"],
+  ["Narration goes backward in story time", "正文写回了早于当前场景的日期或时段。从当前时刻接续，旧事只作为回忆，不把它接成眼下发生。"],
+  ["Temple first sight disclosed identity", "未恢复旧日记忆，玩家也尚未认出眼前女子。不要照用原稿的相认示例；请把本轮写成匿名初见。"],
   ["Historical correction changed the speaker", "保留该处原来的说话人。"],
   ["The historical correction was not applied", "把要求替换的文字全文用于同类型正文块，保留原来的人物身份。"],
   ["Fate is still unresolved", "停在实际离开当时。未知的病情结局和人物生死不写进正文。"],
@@ -581,7 +582,7 @@ function writerCorrection(error: unknown, proposal: NarrativeProposal | undefine
   }
 }
 
-const stageLimit = 3;
+const stageLimits = { writer: 3, extractor: 3 };
 
 export function createModelNarrator(
   models: ModelService, index: StoryIndex, getSettings: () => Promise<ModelSettings | null>,
@@ -599,10 +600,13 @@ export function createModelNarrator(
       });
       onRequest?.(prompt.trace);
       const settings = await getSettings();
-      const mode = ctx.command.command_type === "ooc_question" ? "ooc" : "story";
+      const command = ctx.command;
+      const mode = command.command_type === "ooc_question" ? "ooc" : command.command_type === "fast_forward" ? "wait" : "story";
+      const waitLimit = command.command_type === "fast_forward" ? fastForwardBudget(ctx.state, command.payload.minutes) : 0;
       const attempts = { writer: 0, extractor: 0 };
       const corrections = { writer: new Set<string>(), extractor: new Set<string>() };
       let blocks: NarrativeProposal["blocks"] | undefined;
+      let waitedMinutes: number | undefined;
       const checkCancelled = () => {
         if (signal?.aborted) throw new ModelError("GENERATION_FAILED", "narrator request cancelled");
       };
@@ -610,17 +614,22 @@ export function createModelNarrator(
         checkCancelled();
         const stage = blocks ? "extractor" : "writer";
         const dialogue = blocks ? dialogueReference(blocks, ctx.command.command_type === "fast_forward") : undefined;
-        const promptSystem = blocks ? prompt.extractor.system : prompt.writer.system;
+        const system = blocks ? prompt.extractor.system : prompt.writer.system;
         const stageCorrections = corrections[stage];
-        const system = stageCorrections.size ? promptSystem + "\n上一份回复未通过校验。\n" + [...stageCorrections].join("\n") : promptSystem;
         const notes = prompt.extractor.context;
         const choices = blocks ? buildEventChoices(notes.turn_preset, notes.calendar.scene_locations) : [];
-        const user = blocks ? JSON.stringify({ ...notes, blocks,
+        const userContext = blocks ? JSON.stringify({ ...notes, blocks,
           ...(ctx.command.command_type === "fast_forward" ? {
             fast_forward_question_option: dialogue ? { block: blocks.length, question: dialogue } : null,
+            ...(waitedMinutes === undefined ? {} : { waited_minutes: waitedMinutes }),
           } : {}),
           event_choices: choices.map(({ choice, meaning }) => ({ choice, meaning })) }) : prompt.writer.user;
-        if (user.length > 96_000) throw new ModelError("GENERATION_FAILED", "narrative request exceeds context size limit");
+        const user = stageCorrections.size
+          ? JSON.stringify({ ...JSON.parse(userContext), 上一份回复未通过校验: [...stageCorrections] })
+          : userContext;
+        if (system.length + user.length > maxNarrativePromptCharacters) {
+          throw new ModelError("GENERATION_FAILED", "narrative request exceeds context size limit");
+        }
         attempts[stage]++;
         let proposal: NarrativeProposal | undefined;
         try {
@@ -628,16 +637,23 @@ export function createModelNarrator(
           const text = await models.generate(settings, system, user, signal, "json", stage);
           checkCancelled();
           if (stage === "writer") {
-            blocks = parseWriterOutput(text, mode);
-            if (mode === "story") continue;
+            const draft = parseWriterDraft(text, mode);
+            waitedMinutes = draft.waited_minutes;
+            if (waitedMinutes !== undefined && waitedMinutes > waitLimit) {
+              throw new WriterOutputError("writer wait exceeds authorized interval");
+            }
+            blocks = draft.blocks;
+            if (!ctx.fact_edit) trimWriterSignoff(blocks);
+            if (mode !== "ooc") continue;
             proposal = validateProposal({ blocks, events: [], response_point: { type: "free_action" }, sources: [] }, ctx);
           } else {
-            proposal = await extractProposal(text, blocks!, ctx, prompt.trace, choices, notes.illustration_options.length > 0, dialogue);
+            proposal = await extractProposal(text, blocks!, ctx, prompt.trace, choices, notes.illustration_options.length > 0, dialogue,
+              waitedMinutes);
           }
           checkCancelled();
           validate?.(proposal);
-          if (mode === "story") {
-            const missing = missingTeachingDecision(proposal, ctx, notes.turn_preset);
+          if (mode !== "ooc") {
+            const missing = missingTeachingDecision(proposal, ctx, notes.turn_preset) ?? missingGateRiskDecision(proposal, notes.turn_preset);
             if (missing) throw new ProposalRejection(missing.reason, missing.correction);
           }
           return proposal;
@@ -647,7 +663,7 @@ export function createModelNarrator(
           if (!rejected) throw error;
           const rewrite = writerCorrection(error, proposal, ctx);
           const next = stage === "writer" || rewrite ? "writer" : "extractor";
-          if (attempts[next] >= stageLimit || (mode === "story" && attempts.extractor >= stageLimit)) {
+          if (attempts[next] >= stageLimits[next]) {
             throw new ModelError("INVALID_PROPOSAL", "proposal retries exhausted: " + rejected.reason);
           }
           let current: boolean | void = true;
@@ -657,6 +673,9 @@ export function createModelNarrator(
           if (current === false) throw new ModelError("INVALID_PROPOSAL", rejected.reason);
           if (next === "writer") {
             blocks = undefined;
+            waitedMinutes = undefined;
+            // Both stages are capped; a replacement draft gets its own extraction budget.
+            attempts.extractor = 0;
             corrections.extractor.clear();
           }
           corrections[next].add(rewrite ?? rejected.correction);

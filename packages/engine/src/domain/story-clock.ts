@@ -47,14 +47,20 @@ export function addStoryMinutes(moment: StoryMoment, minutes: number): StoryMome
   return { date: addStoryDays(moment.date, day), minute_of_day: total - day * minutesPerDay };
 }
 
-function legacyMoment(state: WorldState): StoryMoment {
-  const date = /^(?:顺治六年)?([正一二三四五六七八九十腊]+)月([初一二三四五六七八九十廿]+)$/u.exec(state.scene.lunar_date);
+function parseDateLabel(label: string): StoryDate | undefined {
+  const date = /^(?:顺治六年)?([正一二三四五六七八九十腊]+)月([初一二三四五六七八九十廿]+)$/u.exec(label);
   const month = date?.[1] === "一" ? 1 : date?.[1] === "腊" ? 12 : months.indexOf(date?.[1] ?? "") + 1;
   const dayText = date?.[2]?.replace(/^二十([一二三四五六七八九])$/u, "廿$1") ?? "";
   const day = days.indexOf(dayText) + 1;
+  const parsed = StoryDateSchema.safeParse({ year: 1649, month, day });
+  return parsed.success ? parsed.data : undefined;
+}
+
+function legacyMoment(state: WorldState): StoryMoment {
+  const date = parseDateLabel(state.scene.lunar_date);
   const minute = startMinutes[state.scene.time_of_day];
-  if (month < 1 || day < 1 || minute === undefined) throw new RangeError("Unrecognized saved lunar clock");
-  return addStoryMinutes({ date: storyDate(month, day), minute_of_day: minute }, state.elapsed_minutes);
+  if (!date || minute === undefined) throw new RangeError("Unrecognized saved lunar clock");
+  return addStoryMinutes({ date, minute_of_day: minute }, state.elapsed_minutes);
 }
 
 /** Old reducers kept the scene label as their anchor and only accumulated elapsed minutes. */
@@ -78,4 +84,58 @@ export function describeStoryMoment(moment: StoryMoment) {
     lunar_date: `顺治六年${months[moment.date.month - 1]}月${days[moment.date.day - 1]}`,
     time_of_day: timeLabel(moment.minute_of_day),
   };
+}
+
+const periods: Record<string, readonly [number, number]> = {
+  凌晨: [0, 360], 天亮: [360, 480], 黎明: [360, 480], 清晨: [360, 480], 清早: [360, 480], 早晨: [360, 540], 早上: [360, 720],
+  上午: [480, 720], 正午: [720, 780], 中午: [720, 780], 午后: [780, 1080], 下午: [780, 1080],
+  傍晚: [1080, 1200], 黄昏: [1080, 1200], 夜里: [1200, 1440], 晚上: [1080, 1440], 入夜: [1200, 1440], 深夜: [1320, 1440],
+};
+const periodPattern = Object.keys(periods).join("|");
+const explicitClock = new RegExp(
+  "^\\s*(?:【|〔)?(?:这时已是|时候已到|到了|转眼已是|已是|已到|是)?((?:顺治六年)?[正一二三四五六七八九十腊]+月[初一二三四五六七八九十廿]+)日?的?[，、 ]*(" +
+  periodPattern + ")?(?=$|[。！，、\\s】〕]|你|他|她)", "u",
+);
+const nextDay = /^(?:一夜(?:过去|过后)|过了(?:这)?一夜|翌日|次日|次晨|第二天|你(?:一觉)?睡到(?:天亮|次日|次晨)|你醒来时，天(?:已经|已)?亮)/u;
+const dawnWaking = /^(?:不知(?:道)?睡了多久[，、]\s*)?你(?:是)?被.{0,18}(?:灰白(?:的)?天光|晨光|曙光).{0,5}照醒/u;
+const changedPeriod = new RegExp("^(?:终于到了|等到|已经到了|不觉已是|天色已到|到了|已是)(" + periodPattern + ")(?=$|[，。！、]|了)", "u");
+const hourNames = "子丑寅卯辰巳午未申酉戌亥";
+const approachingHour = /^(?:约莫|约摸)?(?:将近([丑寅卯辰巳午未申酉戌亥])时|([丑寅卯辰巳午未申酉戌亥])时将到)(?=$|[，、\s])/u;
+
+/** Check explicit narration of the present clock, leaving dialogue, memories and intentions alone. */
+export function storyTimeMismatch(blocks: readonly { kind: string; text: string }[], from: StoryMoment, to: StoryMoment) {
+  let ahead = false;
+  let finalNewPeriodEnd: StoryMoment | undefined;
+  for (const block of blocks) {
+    if (block.kind !== "narration") continue;
+    for (const line of block.text.split(/[。！？\n]/u)) {
+      const sentence = line.trim().replace(/^[-—–]+\s*/u, "");
+      const explicit = explicitClock.exec(sentence);
+      const advanced = changedPeriod.exec(sentence);
+      const approaching = approachingHour.exec(sentence);
+      let date = from.date;
+      let period = advanced?.[1];
+      if (explicit) {
+        const parsed = parseDateLabel(explicit[1]!);
+        if (!parsed) continue;
+        date = parsed;
+        period = explicit[2];
+      } else if (nextDay.test(sentence) || dawnWaking.test(sentence)) {
+        if (/^(?:翌日|次日|第二天)(?:的|若|再|还|仍可|便可|要|可以|得|见|来|一早见)/u.test(sentence)) continue;
+        date = addStoryDays(from.date, from.minute_of_day < 360 && !/^(?:次日|翌日|第二天)/u.test(sentence) ? 0 : 1);
+        period = /午后|下午/u.test(sentence) ? "午后" : "清晨";
+      } else if (!advanced && !approaching) continue;
+      const hourStart = approaching ? hourNames.indexOf((approaching[1] ?? approaching[2])!) * 120 - 60 : 0;
+      const [start, end] = approaching ? [hourStart - 30, hourStart + 1] : period ? periods[period]! : [0, 1440];
+      if (advanced && !explicit && end <= from.minute_of_day) date = addStoryDays(from.date, 1);
+      if (compareStoryMoments({ date, minute_of_day: end - 1 }, from) < 0) return "backward";
+      const began = { date, minute_of_day: start };
+      if (compareStoryMoments(began, to) > 0) ahead = true;
+      if (compareStoryMoments(began, from) > 0) {
+        finalNewPeriodEnd = period || approaching ? { date, minute_of_day: end - 1 } : undefined;
+      }
+    }
+  }
+  if (ahead) return "ahead";
+  if (finalNewPeriodEnd && compareStoryMoments(to, finalNewPeriodEnd) > 0) return "overshot";
 }

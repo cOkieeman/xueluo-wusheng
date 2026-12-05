@@ -1,7 +1,7 @@
 import { LocationSchema, SceneMethodSchema, type CalendarEvent, type CalendarMilestone, type StoryContext } from "@xueluo/contracts/internal";
 import { VisibilitySchema } from "@xueluo/contracts";
-import { calendarDue, InvalidCalendarEvent, reduceCalendarEvent, shelterTransferWindowOpen } from "../domain/calendar.js";
-import { canEavesdrop } from "../domain/rules.js";
+import { calendarDue, calendarHas, InvalidCalendarEvent, reduceCalendarEvent, shelterTransferWindowOpen } from "../domain/calendar.js";
+import { canEavesdrop, gateRisk } from "../domain/rules.js";
 
 type State = StoryContext["state"];
 
@@ -113,8 +113,9 @@ export function buildTurnPreset(ctx: StoryContext) {
   if (state.location === "observation_ward") guidance.push(...wardGuidance);
   if (state.location === "courtyard" || state.location === "courtyard_outer_wall") guidance.push(...courtyardGuidance);
   const departure = departureFocus(ctx);
+  const risk = decision ? undefined : gateRisk(state, command);
   const contacts = VisibilitySchema.options.flatMap(mode => {
-    if (mode === state.visibility) return [];
+    if (mode === state.visibility && !(mode === "face_to_face" && !state.identity_known)) return [];
     const event = { type: "scene_contact", mode } as const;
     return previewCalendarEvent(state, event) ? [event] : [];
   });
@@ -122,14 +123,21 @@ export function buildTurnPreset(ctx: StoryContext) {
   const atEstate = atCourtyard || state.location.startsWith("prince_residence");
   const due = atEstate && type === "player_action" ? calendarDue(state) : [];
   const calendarFocus = focusEstateCalendar(state, due);
+  const calendarEvents: MilestoneEvent[] = atCourtyard
+    ? due.map(({ milestone }) => ({ type: "calendar_milestone", milestone })) : [];
+  if (type === "player_action" && !calendarHas(state, "player_first_sleep")) {
+    const sleep = { type: "calendar_milestone", milestone: "player_first_sleep" } as const;
+    if (previewCalendarEvent(state, sleep) || /歇息|安歇|睡|入梦|过夜/u.test(command.payload.text)) calendarEvents.push(sleep);
+  }
   return {
     ...(calendarFocus ? { calendar_focus: calendarFocus } : {}),
     guidance,
     // These are preconditions checked against the current world. Actual action and prose are still required.
     scene_moves: type === "player_action" ? movementOptions(state) : [],
     scene_contacts: contacts,
+    ...(risk ? { gate_risk: risk } : {}),
     ...(departure ? { departure_focus: departure } : {}),
-    ...(atCourtyard && due.length ? { calendar_events: due.map(({ milestone }) => ({ type: "calendar_milestone", milestone })) } : {}),
+    ...(calendarEvents.length ? { calendar_events: calendarEvents } : {}),
     ...(type === "player_action" && !decision && canEavesdrop(state, command)
       ? { eavesdropping_decision: { kind: "gate_eavesdropping", difficulty_dc: 10, specialty_key: "cunning" } }
       : {}),

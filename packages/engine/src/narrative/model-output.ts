@@ -5,6 +5,9 @@ const englishPreface = /^(?:here(?: is|[’']s) (?:the )?(?:requested )?)?JSON(?
 const closingNote = /(?<=[}`])\s+(?:以上(?:是|为)?(?:本轮的?)?(?:\s*JSON\s*)?(?:主持)?(?:提案|回复)?[。.!！]?|End of JSON[.!]?)$/iu;
 const wholeFence = /^```(?:json\b)?([\s\S]*)```$/iu;
 
+const openingThink = /^<think\s*>/iu;
+const nextThinkTag = /<\/?think\s*>/iu;
+
 export class ModelOutputSyntaxError extends Error {
   constructor(body: string, error: unknown) {
     // Native parse errors may quote arbitrary output, including private material.
@@ -15,6 +18,17 @@ export class ModelOutputSyntaxError extends Error {
     super("proposal JSON.parse: " + category + " length=" + body.length + (offset ? " offset=" + offset : ""));
     this.name = "ModelOutputSyntaxError";
   }
+}
+
+function unwrapLeadingThinking(body: string): string {
+  for (let opening = openingThink.exec(body); opening; opening = openingThink.exec(body)) {
+    const content = body.slice(opening[0].length);
+    const next = nextThinkTag.exec(content);
+    // An incomplete or nested wrapper is ambiguous. Let the normal parser reject it.
+    if (!next || !next[0].startsWith("</")) return body;
+    body = content.slice(next.index + next[0].length).trimStart();
+  }
+  return body;
 }
 
 function escapeRawLineBreaks(body: string): string {
@@ -56,7 +70,8 @@ export function discardUnavailablePresentation(
 export function decodeModelOutput(text: string, allowProposalNulls = true): unknown {
   // Remove only recognized wrapper text around the whole JSON document. Never select
   // one candidate from several objects, discard extra JSON keys, or infer missing content.
-  const wrapped = text.trim().replace(chinesePreface, "").replace(englishPreface, "").replace(closingNote, "").trim();
+  const wrapped = unwrapLeadingThinking(text.trim()).replace(chinesePreface, "").replace(englishPreface, "")
+    .replace(closingNote, "").trim();
   const body = (wholeFence.exec(wrapped)?.[1] ?? wrapped).trim();
   let result: unknown;
   try {

@@ -1,7 +1,8 @@
 /**
- * Stages optional private built-in model config from `frontend/.env.builtin.local`
+ * Stages optional private built-in model profiles from `frontend/.env.builtin.local`
  * into build-time host artifacts (never committed to Git).
  *
+ * - Supports 1..9 built-in profiles (`XUELUO_BUILTIN_*` + `XUELUO_BUILTIN_2_*`..`_9_*`)
  * - Default (Electron PC): writes `frontend/electron/builtin-model.local.json`
  * - `--android`: also writes `frontend/dist/builtin-model.local.json` for local Android APK builds
  * - If `.env.builtin.local` is missing or empty, removes stale staged files cleanly.
@@ -9,7 +10,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { encodeBuiltinPayload, loadBuiltinFromEnvFile } from '../server/builtinModelLoader.mjs';
+import {
+  encodeBuiltinProfilesPayload,
+  loadBuiltinProfilesFromEnvFile
+} from '../server/builtinModelLoader.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const frontendRoot = path.resolve(__dirname, '..');
@@ -18,22 +22,26 @@ const electronTarget = path.join(frontendRoot, 'electron', 'builtin-model.local.
 const androidTarget = path.join(frontendRoot, 'dist', 'builtin-model.local.json');
 const includeAndroid = process.argv.includes('--android');
 
-const entry = loadBuiltinFromEnvFile(envPath);
+const profiles = loadBuiltinProfilesFromEnvFile(envPath);
 
-if (!entry) {
+if (profiles.length === 0) {
   fs.rmSync(electronTarget, { force: true });
   fs.rmSync(androidTarget, { force: true });
   console.log('[builtin-model] No .env.builtin.local key found — building clean public package (0 built-in keys).');
   process.exit(0);
 }
 
-const encoded = JSON.stringify(encodeBuiltinPayload(entry));
+const encoded = JSON.stringify(encodeBuiltinProfilesPayload(profiles));
+const summary = profiles.map((p) => `"${p.label}" (${p.provider} / ${p.model})`).join(', ');
+
 fs.writeFileSync(electronTarget, encoded, { encoding: 'utf8', mode: 0o600 });
 console.log(
-  `[builtin-model] Staged private built-in profile "${entry.label}" (${entry.provider} / ${entry.model}) -> electron/builtin-model.local.json`
+  `[builtin-model] Staged ${profiles.length} private built-in profile(s): ${summary} -> electron/builtin-model.local.json`
 );
 
 if (includeAndroid && fs.existsSync(path.join(frontendRoot, 'dist'))) {
   fs.writeFileSync(androidTarget, encoded, { encoding: 'utf8', mode: 0o600 });
-  console.log('[builtin-model] Staged private built-in profile -> dist/builtin-model.local.json (local Android APK)');
+  console.log(
+    `[builtin-model] Staged ${profiles.length} private built-in profile(s) -> dist/builtin-model.local.json (local Android APK)`
+  );
 }

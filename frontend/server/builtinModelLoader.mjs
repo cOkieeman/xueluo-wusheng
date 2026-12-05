@@ -2,10 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /**
- * Loads optional build-time / local-private built-in model configuration
+ * Loads optional build-time / local-private built-in model configurations
  * strictly inside the trusted local host (Electron main process or Vite Node host).
  *
- * SECURITY RULE: NEVER return `api_key` or raw credentials to the renderer UI.
+ * Supports both legacy single-slot (`XUELUO_BUILTIN_*`) and multi-slot
+ * (`XUELUO_BUILTIN_2_*` .. `XUELUO_BUILTIN_9_*`) profiles.
+ *
+ * SECURITY RULE: NEVER return `api_key` or raw `base_url` credentials to the renderer UI.
  */
 
 const VALID_PROVIDERS = new Set(['openai_compatible', 'gemini', 'anthropic']);
@@ -30,87 +33,269 @@ export function parseEnvFile(text) {
   return out;
 }
 
-function normalizeEntry(raw) {
+function normalizeTimeoutSeconds(raw) {
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return undefined;
+  const rounded = Math.round(num);
+  return rounded >= 10 && rounded <= 300 ? rounded : undefined;
+}
+
+function normalizeEntry(raw, fallbackIndex = 1) {
   if (!raw || typeof raw !== 'object') return null;
   const provider = VALID_PROVIDERS.has(raw.provider) ? raw.provider : 'openai_compatible';
   const base_url = String(raw.base_url || '').trim().replace(/\/+$/, '');
   const model = String(raw.model || '').trim();
   const api_key = String(raw.api_key || '').trim();
-  const label = String(raw.label || '内置体验模型').trim() || '内置体验模型';
   if (!base_url || !model || !api_key) return null;
-  return { label, provider, base_url, model, api_key };
-}
 
-export function encodeBuiltinPayload(entry) {
-  const json = JSON.stringify(entry);
-  const bytes = Buffer.from(json, 'utf8');
-  const masked = Buffer.alloc(bytes.length);
-  for (let i = 0; i < bytes.length; i += 1) {
-    masked[i] = bytes[i] ^ ((0x5a + (i * 17)) & 0xff);
-  }
+  const defaultLabel = fallbackIndex === 1 ? '内置体验模型' : `内置体验线路 ${fallbackIndex}`;
+  const label = String(raw.label || defaultLabel).trim() || defaultLabel;
+  const rawId = String(raw.id || `builtin_${fallbackIndex}`)
+    .trim()
+    .replace(/[^a-zA-Z0-9._-]/g, '_');
+  const id = rawId || `builtin_${fallbackIndex}`;
+  const extractor_model = String(raw.extractor_model || '').trim() || undefined;
+  const timeout_seconds = normalizeTimeoutSeconds(raw.timeout_seconds);
+  const is_default = Boolean(raw.is_default);
+
   return {
-    v: 1,
-    d: masked.toString('base64')
+    id,
+    label,
+    provider,
+    base_url,
+    model,
+    api_key,
+    ...(extractor_model ? { extractor_model } : {}),
+    ...(timeout_seconds !== undefined ? { timeout_seconds } : {}),
+    ...(is_default ? { is_default: true } : {})
   };
 }
 
-export function decodeBuiltinPayload(obj) {
-  if (!obj || obj.v !== 1 || typeof obj.d !== 'string') return null;
+function xorMask(bytes) {
+  const out = Buffer.alloc(bytes.length);
+  for (let i = 0; i < bytes.length; i += 1) {
+    out[i] = bytes[i] ^ ((0x5a + (i * 17)) & 0xff);
+  }
+  return out;
+}
+
+export function encodeBuiltinPayload(entry) {
+  const bytes = Buffer.from(JSON.stringify(entry), 'utf8');
+  return {
+    v: 1,
+    d: xorMask(bytes).toString('base64')
+  };
+}
+
+export function encodeBuiltinProfilesPayload(profiles) {
+  const list = Array.isArray(profiles) ? profiles : profiles ? [profiles] : [];
+  const bytes = Buffer.from(JSON.stringify({ profiles: list }), 'utf8');
+  return {
+    v: 2,
+    d: xorMask(bytes).toString('base64')
+  };
+}
+
+export function decodeBuiltinProfilesPayload(obj) {
+  if (!obj || typeof obj.d !== 'string' || (obj.v !== 1 && obj.v !== 2)) return [];
   try {
-    const masked = Buffer.from(obj.d, 'base64');
-    const plain = Buffer.alloc(masked.length);
-    for (let i = 0; i < masked.length; i += 1) {
-      plain[i] = masked[i] ^ ((0x5a + (i * 17)) & 0xff);
+    const plain = xorMask(Buffer.from(obj.d, 'base64')).toString('utf8');
+    const parsed = JSON.parse(plain);
+    if (obj.v === 1) {
+      const single = normalizeEntry(parsed, 1);
+      return single ? [single] : [];
     }
-    return normalizeEntry(JSON.parse(plain.toString('utf8')));
+    const rawList = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(parsed?.profiles)
+        ? parsed.profiles
+        : [];
+    const seenIds = new Set();
+    const out = [];
+    for (let i = 0; i < rawList.length; i += 1) {
+      const item = normalizeEntry(rawList[i], i + 1);
+      if (!item) continue;
+      let uniqueId = item.id;
+      let suffix = 2;
+      while (seenIds.has(uniqueId)) {
+        uniqueId = `${item.id}_${suffix}`;
+        suffix += 1;
+      }
+      seenIds.add(uniqueId);
+      out.push({ ...item, id: uniqueId });
+    }
+    return out;
   } catch {
-    return null;
+    return [];
+  }
+}
+
+export function decodeBuiltinPayload(obj) {
+  return decodeBuiltinProfilesPayload(obj)[0] ?? null;
+}
+
+function extractSlotFromEnv(env, prefix, fallbackIndex) {
+  return normalizeEntry(
+    {
+      id: env[`${prefix}ID`] || `builtin_${fallbackIndex}`,
+      label: env[`${prefix}LABEL`],
+      provider: env[`${prefix}PROVIDER`] || 'openai_compatible',
+      base_url: env[`${prefix}BASE_URL`] || '',
+      model: env[`${prefix}MODEL`] || '',
+      api_key: env[`${prefix}API_KEY`] || '',
+      extractor_model: env[`${prefix}EXTRACTOR_MODEL`] || '',
+      timeout_seconds: env[`${prefix}TIMEOUT_SECONDS`]
+    },
+    fallbackIndex
+  );
+}
+
+export function loadBuiltinProfilesFromEnvFile(envFilePath) {
+  if (!fs.existsSync(envFilePath)) return [];
+  try {
+    const env = parseEnvFile(fs.readFileSync(envFilePath, 'utf8'));
+    const profiles = [];
+    const seenIds = new Set();
+
+    const pushUnique = (entry) => {
+      if (!entry) return;
+      let uniqueId = entry.id;
+      let suffix = 2;
+      while (seenIds.has(uniqueId)) {
+        uniqueId = `${entry.id}_${suffix}`;
+        suffix += 1;
+      }
+      seenIds.add(uniqueId);
+      profiles.push({ ...entry, id: uniqueId });
+    };
+
+    // Slot 1: legacy `XUELUO_BUILTIN_*` or numbered `XUELUO_BUILTIN_1_*`
+    const slot1 =
+      extractSlotFromEnv(env, 'XUELUO_BUILTIN_', 1) ||
+      extractSlotFromEnv(env, 'XUELUO_BUILTIN_1_', 1);
+    pushUnique(slot1);
+
+    // Additional slots: `XUELUO_BUILTIN_2_*` through `XUELUO_BUILTIN_9_*`
+    for (let idx = 2; idx <= 9; idx += 1) {
+      pushUnique(extractSlotFromEnv(env, `XUELUO_BUILTIN_${idx}_`, idx));
+    }
+
+    // Optional default selector: `XUELUO_BUILTIN_DEFAULT=2` or profile id
+    const defaultHint = String(env.XUELUO_BUILTIN_DEFAULT || '').trim();
+    if (defaultHint && profiles.length > 0) {
+      const asNum = Number(defaultHint);
+      const matched =
+        profiles.find((p) => p.id === defaultHint) ||
+        (Number.isInteger(asNum) && asNum >= 1 && asNum <= profiles.length
+          ? profiles[asNum - 1]
+          : null);
+      if (matched) {
+        matched.is_default = true;
+      }
+    }
+
+    return profiles;
+  } catch {
+    return [];
   }
 }
 
 export function loadBuiltinFromEnvFile(envFilePath) {
-  if (!fs.existsSync(envFilePath)) return null;
-  try {
-    const env = parseEnvFile(fs.readFileSync(envFilePath, 'utf8'));
-    return normalizeEntry({
-      label: env.XUELUO_BUILTIN_LABEL || '内置体验模型',
-      provider: env.XUELUO_BUILTIN_PROVIDER || 'openai_compatible',
-      base_url: env.XUELUO_BUILTIN_BASE_URL || '',
-      model: env.XUELUO_BUILTIN_MODEL || '',
-      api_key: env.XUELUO_BUILTIN_API_KEY || ''
-    });
-  } catch {
-    return null;
-  }
+  return loadBuiltinProfilesFromEnvFile(envFilePath)[0] ?? null;
 }
 
-export function loadBuiltinModelConfig(frontendRoot) {
+export function loadBuiltinProfiles(frontendRoot) {
   // 1. Prefer live local `.env.builtin.local` during dev
-  const devEnv = loadBuiltinFromEnvFile(path.join(frontendRoot, '.env.builtin.local'));
-  if (devEnv) return devEnv;
+  const devProfiles = loadBuiltinProfilesFromEnvFile(path.join(frontendRoot, '.env.builtin.local'));
+  if (devProfiles.length > 0) return devProfiles;
 
   // 2. Fall back to packaged `electron/builtin-model.local.json`
   const stagedPath = path.join(frontendRoot, 'electron', 'builtin-model.local.json');
-  if (!fs.existsSync(stagedPath)) return null;
+  if (!fs.existsSync(stagedPath)) return [];
   try {
     const parsed = JSON.parse(fs.readFileSync(stagedPath, 'utf8'));
-    return decodeBuiltinPayload(parsed);
+    return decodeBuiltinProfilesPayload(parsed);
   } catch {
-    return null;
+    return [];
   }
 }
 
-/**
- * Strictly public-safe status returned to renderer UI (ZERO api_key, ZERO raw endpoint).
- */
-export function toPublicBuiltinStatus(entry) {
-  if (!entry) {
-    return { available: false, label: '', provider: null, model: null };
+export function resolveBuiltinProfile(profiles, profileId) {
+  const list = Array.isArray(profiles) ? profiles : profiles ? [profiles] : [];
+  if (list.length === 0) return null;
+  if (profileId) {
+    const found = list.find((p) => p.id === profileId);
+    if (found) return found;
   }
+  return list.find((p) => p.is_default) || list[0];
+}
+
+export function loadBuiltinModelConfig(frontendRoot, profileId) {
+  return resolveBuiltinProfile(loadBuiltinProfiles(frontendRoot), profileId);
+}
+
+export function toSaveModelConfigInput(profile) {
+  return {
+    provider: profile.provider,
+    base_url: profile.base_url,
+    model: profile.model,
+    api_key: profile.api_key,
+    extractor_model: profile.extractor_model ?? null,
+    ...(profile.timeout_seconds !== undefined ? { timeout_seconds: profile.timeout_seconds } : {})
+  };
+}
+
+function isProfileMatchingCurrent(profile, cur) {
+  if (!cur?.has_api_key) return false;
+  const curBase = String(cur.base_url || '').trim().replace(/\/+$/, '');
+  return (
+    cur.provider === profile.provider &&
+    curBase === profile.base_url &&
+    cur.model === profile.model
+  );
+}
+
+/**
+ * Strictly public-safe status returned to renderer UI (ZERO api_key, ZERO raw base_url).
+ */
+export function toPublicBuiltinStatus(profilesOrSingle, currentModelConfig = null) {
+  const list = Array.isArray(profilesOrSingle)
+    ? profilesOrSingle.filter(Boolean)
+    : profilesOrSingle
+      ? [profilesOrSingle]
+      : [];
+
+  if (list.length === 0) {
+    return {
+      available: false,
+      label: '',
+      provider: null,
+      model: null,
+      active: false,
+      active_id: null,
+      profiles: []
+    };
+  }
+
+  const activeEntry = currentModelConfig
+    ? list.find((p) => isProfileMatchingCurrent(p, currentModelConfig)) ?? null
+    : null;
+  const primary = activeEntry || resolveBuiltinProfile(list);
+
   return {
     available: true,
-    label: entry.label,
-    provider: entry.provider,
-    model: entry.model
+    label: primary.label,
+    provider: primary.provider,
+    model: primary.model,
+    active: Boolean(activeEntry),
+    active_id: activeEntry ? activeEntry.id : null,
+    profiles: list.map((p) => ({
+      id: p.id,
+      label: p.label,
+      provider: p.provider,
+      model: p.model,
+      active: activeEntry?.id === p.id
+    }))
   };
 }

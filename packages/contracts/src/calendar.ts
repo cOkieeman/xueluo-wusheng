@@ -84,7 +84,7 @@ const SceneMovedSchema = z.strictObject({
   type: z.literal("scene_moved"), location: LocationSchema, method: SceneMethodSchema,
 });
 const SceneContactSchema = z.strictObject({
-  type: z.literal("scene_contact"), mode: VisibilitySchema,
+  type: z.literal("scene_contact"), mode: VisibilitySchema, identified: z.boolean().optional(),
 });
 const WallDiscoveredSchema = z.strictObject({ type: z.literal("wall_discovered") });
 const SachetTransferSchema = z.strictObject({

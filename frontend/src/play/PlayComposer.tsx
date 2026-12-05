@@ -15,7 +15,7 @@ interface PlayComposerProps {
   onSend: () => void;
   onQuickAction: (text: string) => void;
   onContinue: () => void;
-  onFastForward?: (minutes: number) => void;
+  onFastForward?: (minutes: number, until?: string) => void;
   onRegenerate: () => void;
   onStop: () => void;
   onSyncConflict: () => void;
@@ -76,6 +76,8 @@ export function PlayComposer({
 }: PlayComposerProps) {
   const [composing, setComposing] = useState(false);
   const [ffOpen, setFfOpen] = useState(false);
+  const [ffUntil, setFfUntil] = useState('');
+  const [ffComposing, setFfComposing] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const ffWrapRef = useRef<HTMLDivElement | null>(null);
 
@@ -132,16 +134,31 @@ export function PlayComposer({
     (snapshot.latest_candidates?.length ?? 0) > 0 ||
     snapshot.allowed_commands.includes('regenerate_latest');
 
+  const canRewriteFailedTurn =
+    (snapshot.turn_phase === 'failed' || snapshot.turn_phase === 'stopped') &&
+    snapshot.allowed_commands.includes('player_action');
+
   const actionGateHint = (() => {
-    if (composerMode !== 'action') return null;
+    if (composerMode !== 'action') {
+      if (
+        (snapshot.turn_phase === 'failed' || snapshot.turn_phase === 'stopped') &&
+        !snapshot.allowed_commands.includes('ooc_question')
+      ) {
+        return '本轮尚未落笔，请先切回「行动」改写重发，或点击上方「重试本轮」';
+      }
+      return null;
+    }
     if (isIntroBlocked) return '请先在上方点击「开始」或「跳过导语」';
     if (snapshot.needs_specialty_setup) return '请先在上方择定方知宥的一项本事';
     if (snapshot.pending_fate) return '请先在上方完成命运骰掷点';
     if (snapshot.pending_decision && !snapshot.allowed_commands.includes('player_action')) {
       return '请先在上方完成或取消本次检定';
     }
-    if (snapshot.turn_phase === 'failed' || snapshot.turn_phase === 'stopped') {
-      return '本轮尚未落笔，可点击上方「重试本轮」继续';
+    if (
+      (snapshot.turn_phase === 'failed' || snapshot.turn_phase === 'stopped') &&
+      !canRewriteFailedTurn
+    ) {
+      return '本次骰点已锁定，请点击上方「重试本轮」完成结算';
     }
     if (snapshot.ending?.phase === 'finished') {
       return '此卷已终，可前往「旧卷」回溯另开支线';
@@ -149,7 +166,20 @@ export function PlayComposer({
     return null;
   })();
 
+  const softRecoveryHint =
+    composerMode === 'action' && canRewriteFailedTurn && draft.trim().length === 0
+      ? '本轮尚未落笔：可直接改写重发，或点击上方「重试本轮」'
+      : null;
+
   const isInputBlocked = Boolean(actionGateHint);
+
+  const submitCustomFastForward = () => {
+    const clean = ffUntil.trim();
+    if (!clean || !onFastForward || busy) return;
+    setFfOpen(false);
+    setFfUntil('');
+    onFastForward(720, clean);
+  };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (composing || e.nativeEvent.isComposing || e.keyCode === 229) return;
@@ -172,9 +202,9 @@ export function PlayComposer({
           onDismiss={onDismissError}
         />
 
-        {actionGateHint && !busy ? (
+        {(actionGateHint || softRecoveryHint) && !busy ? (
           <div className="action-gate-bar" role="status">
-            <span>{actionGateHint}</span>
+            <span>{actionGateHint ?? softRecoveryHint}</span>
           </div>
         ) : (
           snapshot.pending_question && (
@@ -219,10 +249,10 @@ export function PlayComposer({
               actionGateHint
                 ? actionGateHint
                 : composerMode === 'ooc'
-                  ? '向主持发问…'
+                  ? '向主持场外发问（不推时间，如：旁人能听见吗 / 规则疑问）…'
                   : snapshot.pending_question
                     ? `回复${snapshot.pending_question.asker_display_name}…`
-                    : '写下你想说的话，或要做的事…'
+                    : '写下你想说的话或行动，也可用（括号）向主持确认周遭…'
             }
             aria-label={composerMode === 'ooc' ? '场外发问' : '行动与对白'}
           />
@@ -269,7 +299,7 @@ export function PlayComposer({
                 </button>
               )}
 
-              {canContinue && onFastForward && (
+              {canContinue && !canRewriteFailedTurn && onFastForward && (
                 <div className="ff-menu-wrap" ref={ffWrapRef}>
                   <button
                     type="button"
@@ -283,21 +313,56 @@ export function PlayComposer({
                     <span>快进</span>
                   </button>
                   {ffOpen && (
-                    <div className="ff-popover" role="menu" aria-label="选择推进时长">
-                      {FAST_FORWARD_OPTIONS.map((opt) => (
-                        <button
-                          key={opt.minutes}
-                          type="button"
-                          role="menuitem"
-                          className="ff-popover-item"
-                          onClick={() => {
-                            setFfOpen(false);
-                            onFastForward(opt.minutes);
-                          }}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
+                    <div className="ff-popover" role="menu" aria-label="选择推进时长或目标时点">
+                      <div className="ff-preset-row">
+                        {FAST_FORWARD_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.minutes}
+                            type="button"
+                            role="menuitem"
+                            className="ff-popover-item"
+                            onClick={() => {
+                              setFfOpen(false);
+                              onFastForward(opt.minutes);
+                            }}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="ff-custom-section">
+                        <label htmlFor="desktop-ff-until" className="ff-custom-label">
+                          快进到指定时点（可选）
+                        </label>
+                        <div className="ff-custom-row">
+                          <input
+                            id="desktop-ff-until"
+                            type="text"
+                            className="ff-custom-input"
+                            value={ffUntil}
+                            maxLength={80}
+                            onChange={(e) => setFfUntil(e.target.value)}
+                            onCompositionStart={() => setFfComposing(true)}
+                            onCompositionEnd={() => setFfComposing(false)}
+                            onKeyDown={(e) => {
+                              if (ffComposing || e.nativeEvent.isComposing || e.keyCode === 229) return;
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                submitCustomFastForward();
+                              }
+                            }}
+                            placeholder="如：城门打开 / 天亮 / 听见她说话"
+                          />
+                          <button
+                            type="button"
+                            className="ff-custom-go"
+                            disabled={busy || ffUntil.trim().length === 0}
+                            onClick={submitCustomFastForward}
+                          >
+                            前往
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   )}
                 </div>

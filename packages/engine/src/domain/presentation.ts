@@ -44,6 +44,19 @@ export function approveCues(proposal: NarrativeProposal, context: StoryContext, 
       if (position >= lastEvidence) { selected = id; lastEvidence = position; }
     }
   }
+  // An omitted or paraphrased citation cannot hide a view independently supported by the actual narration.
+  if (!selected && eligible.includes("cg02")) {
+    const proposedViews = (proposal.presentation ?? []).filter(suggestion =>
+      suggestion.kind === "cg02" || suggestion.kind === "cg03");
+    const allows = (id: "cg02" | "cg03") => !proposedViews.length ||
+      proposedViews.some(suggestion => suggestion.kind === id && suggestion.observed === illustrations[id].observed);
+    for (const passage of narration) {
+      for (const sentence of passage.split(/[。！？\n]/u).filter(Boolean)) {
+        if (allows("cg03") && supportsIllustration("cg03", sentence, [passage])) selected = "cg03";
+        else if (allows("cg02") && supportsIllustration("cg02", sentence, [passage])) selected = "cg02";
+      }
+    }
+  }
   if (selected) {
     const { width, height } = illustrations[selected];
     output.push(PresentationCueSchema.parse({

@@ -6,7 +6,13 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { build as esbuild } from 'esbuild';
 import type { Plugin, ViteDevServer } from 'vite';
-import { loadBuiltinModelConfig, toPublicBuiltinStatus } from './builtinModelLoader.mjs';
+import {
+  loadBuiltinProfiles,
+  resolveBuiltinProfile,
+  toPublicBuiltinStatus,
+  toSaveModelConfigInput
+} from './builtinModelLoader.mjs';
+import { collectSqliteCampaignDiagnostics } from './diagnosticsCollector.mjs';
 import { fetchAvailableModels } from './modelListFetcher.mjs';
 
 interface SqliteTx {
@@ -305,17 +311,14 @@ export function localEngineHostPlugin(repoRoot: string): Plugin {
               secrets: secretStore,
               storySource: createReadOnlyStoryLoader(storyRoot)
             });
-            const builtin = loadBuiltinModelConfig(path.join(repoRoot, 'frontend'));
+            const builtin = resolveBuiltinProfile(
+              loadBuiltinProfiles(path.join(repoRoot, 'frontend'))
+            );
             if (builtin) {
               try {
                 const cur = (await rt.getModelConfig()) as { has_api_key?: boolean } | null;
                 if (!cur?.has_api_key) {
-                  await rt.saveModelConfig({
-                    provider: builtin.provider,
-                    base_url: builtin.base_url,
-                    model: builtin.model,
-                    api_key: builtin.api_key
-                  });
+                  await rt.saveModelConfig(toSaveModelConfigInput(builtin));
                 }
               } catch {
                 // ignore optional auto-activation error
@@ -387,10 +390,9 @@ export function localEngineHostPlugin(repoRoot: string): Plugin {
 
         // 1c. Public-safe built-in model status & activation (ZERO secrets returned!)
         if (parsedUrl.pathname === '/_local-engine/builtin-status' && req.method === 'GET') {
-          const builtin = loadBuiltinModelConfig(path.join(repoRoot, 'frontend'));
-          const pub = toPublicBuiltinStatus(builtin);
-          if (!builtin) {
-            return sendJson(res, 200, { ...pub, active: false });
+          const profiles = loadBuiltinProfiles(path.join(repoRoot, 'frontend'));
+          if (profiles.length === 0) {
+            return sendJson(res, 200, toPublicBuiltinStatus(profiles, null));
           }
           try {
             const rt = await getRuntime();
@@ -400,20 +402,24 @@ export function localEngineHostPlugin(repoRoot: string): Plugin {
               base_url?: string;
               model?: string;
             };
-            const active = Boolean(
-              cur?.has_api_key &&
-                cur.provider === builtin.provider &&
-                (cur.base_url || '').replace(/\/+$/, '') === builtin.base_url &&
-                cur.model === builtin.model
-            );
-            return sendJson(res, 200, { ...pub, active });
+            return sendJson(res, 200, toPublicBuiltinStatus(profiles, cur));
           } catch {
-            return sendJson(res, 200, { ...pub, active: false });
+            return sendJson(res, 200, toPublicBuiltinStatus(profiles, null));
           }
         }
 
         if (parsedUrl.pathname === '/_local-engine/activate-builtin' && req.method === 'POST') {
-          const builtin = loadBuiltinModelConfig(path.join(repoRoot, 'frontend'));
+          const profiles = loadBuiltinProfiles(path.join(repoRoot, 'frontend'));
+          let profileId: string | undefined;
+          try {
+            const body = (await readJsonBody(req)) as { profileId?: string } | null;
+            if (body && typeof body.profileId === 'string' && body.profileId.trim()) {
+              profileId = body.profileId.trim();
+            }
+          } catch {
+            // empty or non-JSON body defaults to default profile
+          }
+          const builtin = resolveBuiltinProfile(profiles, profileId);
           if (!builtin) {
             return sendJson(res, 200, {
               ok: false,
@@ -427,12 +433,7 @@ export function localEngineHostPlugin(repoRoot: string): Plugin {
           }
           try {
             const rt = await getRuntime();
-            const data = await rt.saveModelConfig({
-              provider: builtin.provider,
-              base_url: builtin.base_url,
-              model: builtin.model,
-              api_key: builtin.api_key
-            });
+            const data = await rt.saveModelConfig(toSaveModelConfigInput(builtin));
             return sendJson(res, 200, { ok: true, data });
           } catch (err) {
             return sendJson(res, 200, {
@@ -443,6 +444,24 @@ export function localEngineHostPlugin(repoRoot: string): Plugin {
                 message: err instanceof Error ? err.message : '启用内置模型失败',
                 recovery: 'none'
               }
+            });
+          }
+        }
+
+        // 1.5 Read-only SQLite diagnostics export (zero secrets)
+        if (parsedUrl.pathname === '/_local-engine/diagnostics' && req.method === 'GET') {
+          const campaignId = parsedUrl.searchParams.get('campaignId') || '';
+          try {
+            await getRuntime();
+            if (!sqliteDriver) {
+              return sendJson(res, 500, { ok: false, error: 'SQLite driver not initialized' });
+            }
+            const report = await collectSqliteCampaignDiagnostics(sqliteDriver, campaignId, []);
+            return sendJson(res, 200, report);
+          } catch (err) {
+            return sendJson(res, 500, {
+              ok: false,
+              error: err instanceof Error ? err.message : 'Diagnostics query failed'
             });
           }
         }

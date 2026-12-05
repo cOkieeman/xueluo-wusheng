@@ -122,6 +122,7 @@ function output(settings: ModelSettings, text: string) {
 
 const unsupportedOption = /unsupported|not supported|do(?:es)? not support|unknown|unrecognized|unexpected|not (?:allowed|permitted)|cannot find|不支持|未知字段/i;
 const glmWithOptionalThinking = /(?:^|\/)glm-4\.7(?:-flashx?)?$/i;
+const miniMaxAnthropicHosts = new Set(["api.minimaxi.com", "api.minimax.cn", "api.minimax.io"]);
 const rejectionBeforeField = /(?:unsupported|unknown|unrecognized|unexpected|do(?:es)? not support|cannot find)(?:\s+(?:request|arguments?|fields?|parameters?|param|name|options?|property|input|supplied)){0,5}[\s'"`:=]+$|(?:不支持|未知字段)[\s'"`:=]*(?:参数|字段)?[\s'"`:=]*$/i;
 const rejectionAfterField = /^[\s'"`]*(?:(?:parameters?|fields?|options?)\s+)?(?:(?:is|are|was)\s+)?(?:unsupported|not (?:supported|allowed|permitted)|不支持)/i;
 
@@ -137,10 +138,17 @@ function rejectedOption(reason: string, option: RegExp) {
   return false;
 }
 
+function rejectsCachedSystem(reason: string): boolean {
+  return rejectedOption(reason, /\b(?:cache_control|system\s+(?:array|blocks?))\b/gi) ||
+    /\bsystem\b[^\r\n;]{0,90}\b(?:must be (?:a )?string|expected (?:a )?string|should be (?:a )?valid string)\b/i.test(reason) ||
+    (/"loc"\s*:\s*\[\s*"body"\s*,\s*"system"\s*\]/i.test(reason) && /"type"\s*:\s*"string_type"/i.test(reason));
+}
+
 export function createModelService(http: HttpTransport, secrets: SecretStore, defaultTimeoutMs = 45_000) {
   if (!Number.isFinite(defaultTimeoutMs) || defaultTimeoutMs <= 0) throw new ModelError("INVALID_INPUT", "provider timeout setting invalid");
   const plainJsonOnly = new Set<string>();
   const defaultThinkingOnly = new Set<string>();
+  const plainSystemOnly = new Set<string>();
 
   async function ask(
     settings: ModelSettings, key: string | null, system: string, user: string, tokenLimit: number, signal?: AbortSignal,
@@ -166,7 +174,11 @@ export function createModelService(http: HttpTransport, secrets: SecretStore, de
       headers["x-api-key"] = key;
       headers["anthropic-version"] = "2023-06-01";
       url = route(base_url, "messages", "v1");
-      body = { model, max_tokens: tokenLimit, system, messages: [{ role: "user", content: user }] };
+      // M4 always thinks. Its default effort is max and can spend the entire output budget before producing JSON.
+      const tuneEffort = format === "json" && /^minimax-m4$/i.test(model) &&
+        miniMaxAnthropicHosts.has(new URL(base_url).hostname);
+      body = { model, max_tokens: tokenLimit, system, messages: [{ role: "user", content: user }],
+        ...(tuneEffort ? { output_config: { effort: "low" } } : {}) };
     } else {
       headers.Authorization = "Bearer " + key;
       url = route(base_url, "chat/completions", "v1");
@@ -176,6 +188,7 @@ export function createModelService(http: HttpTransport, secrets: SecretStore, de
     let requestJson = format === "json" && jsonOption !== undefined && !plainJsonOnly.has(capability);
     let disableThinking = format === "json" && provider === "openai_compatible" &&
       glmWithOptionalThinking.test(model) && !defaultThinkingOnly.has(capability);
+    let cacheSystem = provider === "anthropic" && system.length >= 2048 && !plainSystemOnly.has(capability);
     const timeoutMs = settings.timeout_seconds === undefined ? defaultTimeoutMs : settings.timeout_seconds * 1000;
     const controller = new AbortController();
     const cancel = () => controller.abort();
@@ -193,7 +206,8 @@ export function createModelService(http: HttpTransport, secrets: SecretStore, de
       const send = () => {
         if (controller.signal.aborted) throw interruption();
         const payload = { ...body, ...(requestJson ? jsonOption : {}),
-          ...(disableThinking ? { thinking: { type: "disabled" } } : {}) };
+          ...(disableThinking ? { thinking: { type: "disabled" } } : {}),
+          ...(cacheSystem ? { system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }] } : {}) };
         return Promise.race([
           http.request({ url, method: "POST", headers, body: JSON.stringify(payload), timeoutMs, signal: controller.signal }), interrupted,
         ]);
@@ -205,7 +219,8 @@ export function createModelService(http: HttpTransport, secrets: SecretStore, de
         const jsonField = provider === "gemini" ? /\bresponse_?mime_?type\b/gi : /\b(?:response_format|json_object)\b/gi;
         const rejectedJson = requestJson && rejectedOption(reason, jsonField);
         const rejectedThinking = disableThinking && rejectedOption(reason, /\bthinking(?:\.type)?\b/gi);
-        if (!rejectedJson && !rejectedThinking) break;
+        const rejectedSystem = cacheSystem && rejectsCachedSystem(reason);
+        if (!rejectedJson && !rejectedThinking && !rejectedSystem) break;
         if (rejectedJson) {
           plainJsonOnly.add(capability);
           requestJson = false;
@@ -213,6 +228,10 @@ export function createModelService(http: HttpTransport, secrets: SecretStore, de
         if (rejectedThinking) {
           defaultThinkingOnly.add(capability);
           disableThinking = false;
+        }
+        if (rejectedSystem) {
+          plainSystemOnly.add(capability);
+          cacheSystem = false;
         }
         result = await send();
       }

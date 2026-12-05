@@ -109,6 +109,22 @@ export class StoryTransaction {
     return rows.map(row => ({ id: row.id, value: JSON.parse(row.payload) as unknown }));
   }
 
+  async disclosedLegacyKnowledge(cid: string, history: readonly string[], facts: readonly string[]): Promise<string[]> {
+    if (!history.length || !facts.length) return [];
+    const rows = await this.db.query<{ fact: string }>(
+      `SELECT DISTINCT json_extract(learned.value,'$.fact') AS fact
+       FROM json_each(?) adopted
+       JOIN xl_candidates candidate ON candidate.campaign_id=? AND candidate.id=adopted.value
+       JOIN json_each(candidate.payload,'$.events') learned
+       WHERE json_extract(learned.value,'$.type')='npc_learned'
+       AND json_extract(learned.value,'$.fact') IN (SELECT value FROM json_each(?))
+       AND (json_extract(learned.value,'$.source')='heard_from_player'
+         OR EXISTS (SELECT 1 FROM json_each(candidate.payload,'$.blocks') block
+           WHERE instr(json_extract(block.value,'$.text'),json_extract(learned.value,'$.fact'))>0))`,
+      [JSON.stringify(history), cid, JSON.stringify(facts)]);
+    return rows.map(({ fact }) => fact);
+  }
+
   async list<T>(table: StorageTable, cid: string): Promise<T[]> {
     return (await this.entries(table, cid)).map(entry => entry.value as T);
   }

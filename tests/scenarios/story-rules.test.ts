@@ -266,7 +266,7 @@ describe("S02–S03 narrative and presentation", () => {
     });
     await waitTurn(runtime, initial.campaign_id, offer.turn_id!, ({ phase }) => phase === "committed");
     const awaiting = await runtime.getPlayerState(initial.campaign_id);
-    expect(awaiting.response_point).toEqual(court.expected_public.response_point);
+    expect(awaiting.response_point).toEqual({ ...court.expected_public.response_point, asker_display_name: "林翩翩" });
     expect(awaiting.cues.some((cue) => cue.channel === "character_stage")).toBe(true);
     expect(awaiting.cues.some((cue) => cue.channel === "cg")).toBe(false);
 
@@ -391,7 +391,7 @@ describe("S02–S03 narrative and presentation", () => {
     expect(asBefore.cues.some((cue) => cue.channel === "cg")).toBe(false);
     await submit(runtime, asBefore, { command_type: "adopt_candidate", payload: { candidate_id: alternative!.candidate_id } });
     const adopted = await runtime.getPlayerState(initial.campaign_id, deviceId);
-    expect(adopted.response_point).toEqual(deferredReply.response_point);
+    expect(adopted.response_point).toEqual({ ...deferredReply.response_point, asker_display_name: "林翩翩" });
     const replacedReadBlock = adopted.latest_blocks[readBlock.seq]!;
     expect(replacedReadBlock.block_id).not.toBe(readBlock.block_id);
     expect(adopted.reading_cursor).toEqual({

@@ -15,8 +15,39 @@ import {
   screen,
   shell
 } from 'electron';
-import { loadBuiltinModelConfig, toPublicBuiltinStatus } from '../server/builtinModelLoader.mjs';
+import {
+  loadBuiltinProfiles,
+  resolveBuiltinProfile,
+  toPublicBuiltinStatus,
+  toSaveModelConfigInput
+} from '../server/builtinModelLoader.mjs';
+import {
+  collectSqliteCampaignDiagnostics,
+  redactSecrets
+} from '../server/diagnosticsCollector.mjs';
 import { fetchAvailableModels } from '../server/modelListFetcher.mjs';
+
+// Capture main-process engine warnings/errors (redacted) for playtest diagnostic log exports
+const hostConsoleLogs = [];
+const origMainWarn = console.warn.bind(console);
+const origMainError = console.error.bind(console);
+function pushHostLog(level, args) {
+  const msg = redactSecrets(
+    args
+      .map((a) => (typeof a === 'string' ? a : a instanceof Error ? `${a.name}: ${a.message}` : String(a)))
+      .join(' ')
+  );
+  hostConsoleLogs.push({ at: new Date().toISOString(), level, message: msg });
+  if (hostConsoleLogs.length > 200) hostConsoleLogs.splice(0, hostConsoleLogs.length - 200);
+}
+console.warn = (...args) => {
+  origMainWarn(...args);
+  pushHostLog('warn', args);
+};
+console.error = (...args) => {
+  origMainError(...args);
+  pushHostLog('error', args);
+};
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -319,18 +350,13 @@ async function ensureRuntime() {
     storySource: createReadOnlyStoryLoader(storyRoot)
   });
 
-  // Auto-activate built-in experience model on first launch when no API key is saved yet
-  const builtin = loadBuiltinModelConfig(frontendRoot);
+  // Auto-activate default built-in experience model on first launch when no API key is saved yet
+  const builtin = resolveBuiltinProfile(loadBuiltinProfiles(frontendRoot));
   if (builtin) {
     try {
       const current = await runtime.getModelConfig();
       if (!current?.has_api_key) {
-        await runtime.saveModelConfig({
-          provider: builtin.provider,
-          base_url: builtin.base_url,
-          model: builtin.model,
-          api_key: builtin.api_key
-        });
+        await runtime.saveModelConfig(toSaveModelConfigInput(builtin));
         console.log('[xueluo-desktop] auto-activated built-in model:', builtin.label);
       }
     } catch (err) {
@@ -586,26 +612,20 @@ ipcMain.handle('xueluo:list-models', async (_event, input = {}) => {
 });
 
 ipcMain.handle('xueluo:builtin-status', async () => {
-  const builtin = loadBuiltinModelConfig(frontendRoot);
-  const pub = toPublicBuiltinStatus(builtin);
-  if (!builtin) return { ...pub, active: false };
+  const profiles = loadBuiltinProfiles(frontendRoot);
+  if (profiles.length === 0) return toPublicBuiltinStatus(profiles, null);
   try {
     const rt = await ensureRuntime();
     const cur = await rt.getModelConfig();
-    const active = Boolean(
-      cur?.has_api_key &&
-        cur.provider === builtin.provider &&
-        cur.base_url.replace(/\/+$/, '') === builtin.base_url &&
-        cur.model === builtin.model
-    );
-    return { ...pub, active };
+    return toPublicBuiltinStatus(profiles, cur);
   } catch {
-    return { ...pub, active: false };
+    return toPublicBuiltinStatus(profiles, null);
   }
 });
 
-ipcMain.handle('xueluo:activate-builtin', async () => {
-  const builtin = loadBuiltinModelConfig(frontendRoot);
+ipcMain.handle('xueluo:activate-builtin', async (_event, profileId) => {
+  const profiles = loadBuiltinProfiles(frontendRoot);
+  const builtin = resolveBuiltinProfile(profiles, typeof profileId === 'string' ? profileId : undefined);
   if (!builtin) {
     return {
       ok: false,
@@ -619,12 +639,7 @@ ipcMain.handle('xueluo:activate-builtin', async () => {
   }
   try {
     const rt = await ensureRuntime();
-    const saved = await rt.saveModelConfig({
-      provider: builtin.provider,
-      base_url: builtin.base_url,
-      model: builtin.model,
-      api_key: builtin.api_key
-    });
+    const saved = await rt.saveModelConfig(toSaveModelConfigInput(builtin));
     return { ok: true, data: saved };
   } catch (err) {
     return {
@@ -635,6 +650,21 @@ ipcMain.handle('xueluo:activate-builtin', async () => {
         message: err instanceof Error ? err.message : '启用内置模型失败',
         recovery: 'none'
       }
+    };
+  }
+});
+
+ipcMain.handle('xueluo:diagnostics:export', async (_event, campaignId) => {
+  try {
+    await ensureRuntime();
+    if (!sqliteDriver) {
+      return { ok: false, error: 'SQLite driver not ready' };
+    }
+    return await collectSqliteCampaignDiagnostics(sqliteDriver, campaignId, hostConsoleLogs);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Diagnostics export failed'
     };
   }
 });

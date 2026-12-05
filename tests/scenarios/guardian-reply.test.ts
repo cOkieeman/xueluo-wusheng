@@ -70,7 +70,7 @@ it.each([guardQuestion,"你叫什么名字？"])("accepts the player's stated na
   const initialMinutes = await run.elapsed();
   const waiting = await run.act(run.before,approach);
   expect(waiting.detail).toMatchObject({phase:"committed",error:null});
-  expect(waiting.state.response_point).toEqual({type:"npc_question_pending",question:firstQuestion});
+  expect(waiting.state.response_point).toEqual({type:"npc_question_pending",question:firstQuestion,asker_display_name:"守卫"});
   expect(waiting.state.allowed_commands).toContain("player_action");
   const answered = await run.act(waiting.state,playerReply);
   expect(answered.detail).toMatchObject({phase:"committed",error:null});
@@ -80,7 +80,7 @@ it.each([guardQuestion,"你叫什么名字？"])("accepts the player's stated na
     ["player_action",playerReply],["dialogue",nextQuestion],
   ]);
   expect(answered.state.latest_blocks.at(-1)?.speaker).toMatchObject({speaker_id:"guard"});
-  expect(answered.state.response_point).toEqual({type:"npc_question_pending",question:nextQuestion});
+  expect(answered.state.response_point).toEqual({type:"npc_question_pending",question:nextQuestion,asker_display_name:"守卫"});
   expect(answered.state.scene_meta.location_label).toBe(run.before.scene_meta.location_label);
   expect(answered.state.stage.visibility_mode).toBe("offstage");
   for (const type of ["fast_forward","continue_narration"] as const) {
@@ -148,7 +148,7 @@ it("reopens a failed answer and regenerates the same turn without resending the 
   expect(committed.candidates.filter(c => c.adopted)).toHaveLength(1);
   expect(run.requests).toEqual([approach,playerReply,playerReply,playerReply,playerReply]);
   const final = await reopened.getPlayerState(run.cid);
-  expect(final.response_point).toEqual({type:"npc_question_pending",question:nextQuestion});
+  expect(final.response_point).toEqual({type:"npc_question_pending",question:nextQuestion,asker_display_name:"守卫"});
   expect(await run.elapsed()).toBe(beforeMinutes+1);
   const history = (await reopened.getHistory(run.cid,saved.branch_id)).blocks;
   expect(history.slice(0,originalHistory.length)).toEqual(originalHistory);

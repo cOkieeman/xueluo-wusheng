@@ -28,6 +28,12 @@ import type {
   StoryBlock
 } from '../contracts/public';
 import { getPlatformInfo, subscribeAppLifecycle } from '../platform/bridge';
+import {
+  buildFullDiagnosticReport,
+  fetchHostSqliteDiagnostics,
+  formatDiagnosticMarkdown,
+  recordDiagnosticEvent
+} from '../platform/diagnosticLog';
 import { audioEngine } from '../presentation/audioEngine';
 
 export type NavSection = 'title' | 'play' | 'archive' | 'settings';
@@ -108,7 +114,9 @@ export function useGameSession() {
     label: '',
     provider: null,
     model: null,
-    active: false
+    active: false,
+    active_id: null,
+    profiles: []
   });
 
   const [prefs, setPrefs] = useState<UiPreferences>(loadPrefs);
@@ -349,10 +357,24 @@ export function useGameSession() {
     const unsub = runtime.subscribeEvents(snapshot.campaign_id, cursor, (ev) => {
       if (ev.stage) {
         setGenerationStage(ev.stage);
+        recordDiagnosticEvent('stage', `引擎进入阶段：${ev.stage}`, {
+          turn_id: ev.turn_id,
+          stage: ev.stage
+        });
         return;
       }
       if (ev.event_type === 'turn_committed' || ev.phase === 'failed' || ev.phase === 'stopped') {
         setGenerationStage(null);
+        recordDiagnosticEvent(
+          'stage',
+          `回合结束：${ev.phase ?? ev.event_type}`,
+          {
+            turn_id: ev.turn_id,
+            event_type: ev.event_type,
+            phase: ev.phase
+          },
+          ev.phase === 'failed' ? 'warn' : 'info'
+        );
       }
       void refreshActiveCampaign(runtime, snapshot.campaign_id, true);
     });
@@ -496,9 +518,32 @@ export function useGameSession() {
         payload: enrichedPayload
       };
 
+      const cmdStartedAt = Date.now();
+      recordDiagnosticEvent('command', `提交指令：${commandType}`, {
+        command_type: commandType,
+        state_version: snapshot.state_version,
+        session_revision: snapshot.session_revision,
+        ...(typeof enrichedPayload.text === 'string'
+          ? { text_preview: enrichedPayload.text.slice(0, 80) }
+          : {}),
+        ...(typeof enrichedPayload.until === 'string' ? { until: enrichedPayload.until } : {})
+      });
+
       try {
         const res = await runtime.submitCommand(snapshot.campaign_id, cmd);
+        const durationMs = Date.now() - cmdStartedAt;
         if (!res.ok) {
+          recordDiagnosticEvent(
+            'command',
+            `指令被拒：${commandType} (${res.error?.error_code ?? 'UNKNOWN'})`,
+            {
+              command_type: commandType,
+              duration_ms: durationMs,
+              error_code: res.error?.error_code,
+              message: res.error?.message
+            },
+            'warn'
+          );
           if (res.error?.retryable) {
             lastRetryableCmdRef.current = cmd;
           }
@@ -506,6 +551,12 @@ export function useGameSession() {
           setErrorBanner(res.error ?? null);
           return false;
         }
+        recordDiagnosticEvent('command', `指令已受理：${commandType}`, {
+          command_type: commandType,
+          duration_ms: durationMs,
+          async_accepted: Boolean(res.async_accepted),
+          turn_id: res.turn_id ?? null
+        });
 
         lastRetryableCmdRef.current = null;
         if (res.async_accepted && res.turn_id) {
@@ -616,6 +667,7 @@ export function useGameSession() {
     }
     setComposerMode(restored.mode);
     updateDraft(restored.text);
+    setErrorBanner(null);
     setComposerFocusSeq((n) => n + 1);
     showToast('已将上轮内容填回输入框，可修改后重新发送');
   }, [blocks, updateDraft, showToast]);
@@ -628,10 +680,30 @@ export function useGameSession() {
   );
 
   const fastForward = useCallback(
-    async (minutes: number) => {
-      const ok = await dispatchCommand('fast_forward', { minutes, duration_minutes: minutes });
+    async (minutes: number, until?: string) => {
+      const cleanUntil = until?.trim() ?? '';
+      if (cleanUntil) {
+        setPendingUserInput({
+          mode: 'action',
+          text: `快进至：${cleanUntil}`,
+          startedAt: Date.now()
+        });
+      }
+      const ok = await dispatchCommand('fast_forward', {
+        minutes,
+        duration_minutes: minutes,
+        ...(cleanUntil ? { until: cleanUntil } : {})
+      });
       if (ok) {
-        showToast(minutes >= 720 ? '已快进至次日' : `已推进 ${minutes >= 60 ? `${minutes / 60} 小时` : `${minutes} 分钟`}`);
+        showToast(
+          cleanUntil
+            ? `正在快进至「${cleanUntil}」`
+            : minutes >= 720
+              ? '已快进至次日'
+              : `已推进 ${minutes >= 60 ? `${minutes / 60} 小时` : `${minutes} 分钟`}`
+        );
+      } else if (cleanUntil) {
+        setPendingUserInput(null);
       }
       return ok;
     },
@@ -811,19 +883,22 @@ export function useGameSession() {
     [runtime, showToast]
   );
 
-  const useBuiltinModel = useCallback(async () => {
-    try {
-      const saved = await runtime.activateBuiltinModel();
-      setModelConfig(saved);
-      const builtin = await runtime.getBuiltinModelStatus();
-      setBuiltinModel(builtin);
-      showToast(`已启用${builtin.label || '内置体验模型'}`);
-      return saved;
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : '启用内置模型失败');
-      return null;
-    }
-  }, [runtime, showToast]);
+  const useBuiltinModel = useCallback(
+    async (profileId?: string) => {
+      try {
+        const saved = await runtime.activateBuiltinModel(profileId);
+        setModelConfig(saved);
+        const builtin = await runtime.getBuiltinModelStatus();
+        setBuiltinModel(builtin);
+        showToast(`已切换至${builtin.label || '内置体验模型'}`);
+        return saved;
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : '启用内置模型失败');
+        return null;
+      }
+    },
+    [runtime, showToast]
+  );
 
   const testModelSettings = useCallback(
     async (override?: SaveModelConfigInput) => {
@@ -866,6 +941,62 @@ export function useGameSession() {
     if (!snapshot) return null;
     return runtime.exportNovelMarkdown(snapshot.campaign_id, snapshot.branch_id);
   }, [snapshot, runtime]);
+
+  const exportDiagnosticLog = useCallback(
+    async (format: 'md' | 'json' = 'md') => {
+      const sqliteDiagnostics =
+        snapshot && runtime.isRealEngine
+          ? await fetchHostSqliteDiagnostics(snapshot.campaign_id)
+          : null;
+      const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.6.0';
+      const platformLabel = platform.isNativeAndroid
+        ? 'Android APK'
+        : typeof window !== 'undefined' && window.xueluoDesktop?.isElectron
+          ? `Windows Electron (${window.xueluoDesktop.platform})`
+          : 'Web Browser';
+      const campaignTitle =
+        sqliteDiagnostics?.campaign.title ||
+        campaigns.find((c) => c.campaign_id === snapshot?.campaign_id)?.title ||
+        '雪落无声';
+      const report = buildFullDiagnosticReport({
+        appVersion,
+        platformLabel,
+        engineKind,
+        modelConfig,
+        usingBuiltin: Boolean(builtinModel.available && builtinModel.active),
+        campaignTitle,
+        snapshot,
+        blocks,
+        sqliteDiagnostics
+      });
+      const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16);
+      const safeTitle = campaignTitle
+        .replace(/[\\/:*?"<>|\s]+/g, '_')
+        .slice(0, 24);
+      if (format === 'json') {
+        return {
+          filename: `雪落无声_诊断数据_${safeTitle}_${stamp}.json`,
+          mimeType: 'application/json',
+          content: JSON.stringify(report, null, 2)
+        };
+      }
+      return {
+        filename: `雪落无声_诊断日志_${safeTitle}_${stamp}.md`,
+        mimeType: 'text/markdown',
+        content: formatDiagnosticMarkdown(report)
+      };
+    },
+    [
+      snapshot,
+      campaigns,
+      runtime.isRealEngine,
+      platform.isNativeAndroid,
+      engineKind,
+      modelConfig,
+      builtinModel,
+      blocks
+    ]
+  );
 
   const importArchiveJson = useCallback(
     async (rawJson: string, passphrase?: string) => {
@@ -951,6 +1082,7 @@ export function useGameSession() {
     triggerExternalConflictDemo,
     exportArchiveJson,
     exportNovelMd,
+    exportDiagnosticLog,
     importArchiveJson
   };
 }

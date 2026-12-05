@@ -785,33 +785,93 @@
   position: absolute;
   right: 0;
   bottom: calc(100% + 6px);
-  min-width: 124px;
-  padding: 5px;
+  width: 248px;
+  padding: 7px;
   border-radius: 10px;
   border: 1px solid var(--hairline-strong);
   background: var(--bg-surface);
   box-shadow: var(--shadow-mac-md);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 6px;
   z-index: 30;
   animation: fadeInSoft 150ms var(--ease-mac);
 }
 
+.ff-preset-row {
+  display: flex;
+  gap: 4px;
+}
+
 .ff-popover-item {
-  width: 100%;
-  padding: 7px 10px;
-  border: none;
+  flex: 1;
+  padding: 7px 6px;
+  border: 1px solid var(--hairline);
   border-radius: 7px;
-  background: transparent;
+  background: var(--bg-paper);
   color: var(--ink-primary);
-  font-size: 12.5px;
-  text-align: left;
-  transition: background-color var(--dur-fast) var(--ease-mac);
+  font-size: 12px;
+  text-align: center;
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease-mac), border-color var(--dur-fast);
 }
 
 .ff-popover-item:hover {
   background: var(--pine-accent-soft);
+  border-color: var(--brass-border);
+}
+
+.ff-custom-section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 6px;
+  border-top: 1px solid var(--hairline);
+}
+
+.ff-custom-label {
+  font-size: 11px;
+  color: var(--ink-secondary);
+  letter-spacing: 0.02em;
+}
+
+.ff-custom-row {
+  display: flex;
+  gap: 5px;
+}
+
+.ff-custom-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--bg-paper);
+  color: var(--ink-primary);
+  font-size: 12px;
+}
+
+.ff-custom-input:focus {
+  outline: none;
+  border-color: var(--brass);
+}
+
+.ff-custom-go {
+  height: 30px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 7px;
+  background: var(--pine-accent);
+  color: var(--pine-accent-ink);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ff-custom-go:disabled {
+  opacity: 0.42;
 }
 
 /* Inline historical turn rewrite drawer inside Archive */
@@ -1447,11 +1507,17 @@
   color: var(--brass);
 }
 
+.mobile-ff-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 6px;
+  border-top: 1px solid var(--hairline);
+}
+
 .mobile-ff-row {
   display: flex;
   gap: 6px;
-  padding-top: 4px;
-  border-top: 1px solid var(--hairline);
 }
 
 .mobile-ff-chip {
@@ -1462,6 +1528,46 @@
   background: var(--bg-paper);
   color: var(--ink-primary);
   font-size: 12px;
+}
+
+.mobile-ff-custom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mobile-ff-custom-input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--bg-paper);
+  color: var(--ink-primary);
+  font-size: 12px;
+}
+
+.mobile-ff-custom-input:focus {
+  outline: none;
+  border-color: var(--brass);
+}
+
+.mobile-ff-custom-go {
+  height: 32px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 8px;
+  background: var(--pine-accent);
+  color: var(--pine-accent-ink);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.mobile-ff-custom-go:disabled {
+  opacity: 0.42;
 }
 
 .mobile-bar-row {

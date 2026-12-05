@@ -12,7 +12,11 @@ import {
   IconUpload
 } from '../design/icons';
 import { getDesktopBridge } from '../platform/desktopWindow';
-import { exportTextFile } from '../platform/fileExport';
+import {
+  canShareTextNatively,
+  exportTextFile,
+  shareTextNatively
+} from '../platform/fileExport';
 import { usePreserveScroll } from '../platform/usePreserveScroll';
 import type { GameSessionController } from '../session/useGameSession';
 import '../play/play.css';
@@ -70,6 +74,13 @@ const PROVIDER_PRESETS: ProviderPreset[] = [
     provider: 'openai_compatible',
     baseUrl: 'https://open.bigmodel.cn/api/coding/paas/v4',
     model: 'glm-4.7'
+  },
+  {
+    id: 'minimax',
+    label: 'MiniMax',
+    provider: 'anthropic',
+    baseUrl: 'https://api.minimaxi.com/anthropic/v1',
+    model: 'MiniMax-M4'
   },
   {
     id: 'deepseek',
@@ -135,6 +146,8 @@ export function SettingsView({ session, active = true }: SettingsViewProps) {
   const [profileHostHint, setProfileHostHint] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<ConnectionTestResult | null>(null);
   const [testing, setTesting] = useState(false);
+  const [switchingBuiltinId, setSwitchingBuiltinId] = useState<string | null>(null);
+  const [exportingLog, setExportingLog] = useState(false);
 
   const desktop = getDesktopBridge();
 
@@ -301,6 +314,17 @@ export function SettingsView({ session, active = true }: SettingsViewProps) {
     setTestResult(null);
   };
 
+  const handleSelectBuiltin = async (profileId?: string) => {
+    const key = profileId || '__default__';
+    setSwitchingBuiltinId(key);
+    setTestResult(null);
+    try {
+      await session.useBuiltinModel(profileId);
+    } finally {
+      setSwitchingBuiltinId(null);
+    }
+  };
+
   const handleTestConnection = async () => {
     setTesting(true);
     try {
@@ -339,6 +363,47 @@ export function SettingsView({ session, active = true }: SettingsViewProps) {
       session.showToast(res.message || '存档文件已导出');
     } else if (!res.canceled && res.message) {
       session.showToast(res.message);
+    }
+  };
+
+  const handleExportDiagnosticLog = async (format: 'md' | 'json') => {
+    setExportingLog(true);
+    try {
+      const payload = await session.exportDiagnosticLog(format);
+      const res = await exportTextFile({
+        title: format === 'md' ? '导出优化诊断日志' : '导出诊断数据 (JSON)',
+        defaultName: payload.filename,
+        mimeType: payload.mimeType,
+        content: payload.content,
+        filters:
+          format === 'md'
+            ? [{ name: 'Markdown 诊断日志', extensions: ['md', 'txt'] }]
+            : [{ name: 'JSON 诊断数据', extensions: ['json'] }]
+      });
+      if (res.saved) {
+        session.showToast(res.message || '诊断日志已导出（已自动脱敏，不含密钥）');
+      } else if (!res.canceled && res.message) {
+        session.showToast(res.message);
+      }
+    } catch (err) {
+      session.showToast(err instanceof Error ? err.message : '导出诊断日志失败');
+    } finally {
+      setExportingLog(false);
+    }
+  };
+
+  const handleShareDiagnosticLog = async () => {
+    setExportingLog(true);
+    try {
+      const payload = await session.exportDiagnosticLog('md');
+      const ok = await shareTextNatively(payload.filename, payload.content);
+      if (!ok) {
+        session.showToast('当前环境不支持直接分享，请使用「导出日志 (.md)」');
+      }
+    } catch (err) {
+      session.showToast(err instanceof Error ? err.message : '分享诊断日志失败');
+    } finally {
+      setExportingLog(false);
     }
   };
 
@@ -426,42 +491,86 @@ export function SettingsView({ session, active = true }: SettingsViewProps) {
             )}
 
             {builtinModel.available && modelMode === 'builtin' ? (
-              <div className="mac-row">
-                <div className="mac-row-info">
-                  <span className="mac-row-label">{builtinModel.label || '内置体验模型'}</span>
-                  {testResult ? (
-                    <span
-                      className="mac-row-desc"
-                      style={{ color: testResult.ok ? 'var(--ink-primary)' : 'var(--cinnabar)' }}
-                    >
-                      {testResult.message}
-                    </span>
-                  ) : (
-                    <span className="mac-row-desc">
-                      {builtinModel.active ? '已就绪，可直接返回行记游玩。' : '点击下方即可启用。'}
-                    </span>
-                  )}
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  {!builtinModel.active && (
+              <>
+                {builtinModel.profiles.length > 1 && (
+                  <div className="mac-row">
+                    <div className="mac-row-info">
+                      <span className="mac-row-label">内置线路</span>
+                      <span className="mac-row-desc">点选即可切换不同内置模型，无需自行配置密钥</span>
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      {builtinModel.profiles.map((prof) => {
+                        const isSelected = prof.active;
+                        const isBusy = switchingBuiltinId !== null;
+                        return (
+                          <button
+                            key={prof.id}
+                            type="button"
+                            className={`quick-prompt-chip ${isSelected ? 'is-active' : ''}`}
+                            disabled={isBusy}
+                            style={
+                              isSelected
+                                ? {
+                                    background: 'var(--pine-accent)',
+                                    borderColor: 'var(--pine-accent)',
+                                    color: 'var(--pine-accent-ink)'
+                                  }
+                                : undefined
+                            }
+                            onClick={() => {
+                              if (!isSelected) {
+                                void handleSelectBuiltin(prof.id);
+                              }
+                            }}
+                          >
+                            {switchingBuiltinId === prof.id ? '切换中…' : prof.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="mac-row">
+                  <div className="mac-row-info">
+                    <span className="mac-row-label">{builtinModel.label || '内置体验模型'}</span>
+                    {testResult ? (
+                      <span
+                        className="mac-row-desc"
+                        style={{ color: testResult.ok ? 'var(--ink-primary)' : 'var(--cinnabar)' }}
+                      >
+                        {testResult.message}
+                      </span>
+                    ) : (
+                      <span className="mac-row-desc">
+                        {builtinModel.active
+                          ? `已就绪${builtinModel.model ? `（${builtinModel.model}）` : ''}，可直接返回行记游玩。`
+                          : '点击右侧即可启用内置体验线路。'}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    {!builtinModel.active && (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={switchingBuiltinId !== null}
+                        onClick={() => void handleSelectBuiltin()}
+                      >
+                        {switchingBuiltinId ? '启用中…' : '启用内置模型'}
+                      </button>
+                    )}
                     <button
                       type="button"
-                      className="btn btn-primary"
-                      onClick={() => void session.useBuiltinModel()}
+                      className="btn btn-ghost"
+                      disabled={testing || switchingBuiltinId !== null || !builtinModel.active}
+                      onClick={() => void handleTestConnection()}
                     >
-                      启用内置模型
+                      {testing ? '测试中…' : '测试连接'}
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    disabled={testing}
-                    onClick={() => void handleTestConnection()}
-                  >
-                    {testing ? '测试中…' : '测试连接'}
-                  </button>
+                  </div>
                 </div>
-              </div>
+              </>
             ) : (
               <>
             <div className="mac-row">
@@ -986,6 +1095,44 @@ export function SettingsView({ session, active = true }: SettingsViewProps) {
                 />
               </div>
             </div>
+
+            <div className="mac-row">
+              <div className="mac-row-info">
+                <span className="mac-row-label">优化诊断日志</span>
+                <span className="mac-row-desc">
+                  导出每轮对话、时地事件、重试与引擎拒审原因，方便复盘调优（自动脱敏，不含 API Key）
+                </span>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={exportingLog}
+                  onClick={() => void handleExportDiagnosticLog('md')}
+                >
+                  <IconDownload size={14} />
+                  <span>{exportingLog ? '整理中…' : '导出日志 (.md)'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-subtle"
+                  disabled={exportingLog}
+                  onClick={() => void handleExportDiagnosticLog('json')}
+                >
+                  <span>导出 JSON</span>
+                </button>
+                {canShareTextNatively() && (
+                  <button
+                    type="button"
+                    className="btn btn-subtle"
+                    disabled={exportingLog}
+                    onClick={() => void handleShareDiagnosticLog()}
+                  >
+                    <span>分享日志</span>
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
         </section>
 
@@ -1134,7 +1281,7 @@ export function SettingsView({ session, active = true }: SettingsViewProps) {
             padding: '4px 0 8px'
           }}
         >
-          哀鸿 · 雪落无声 v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.5.0'} · 故事基线 v20.0
+          哀鸿 · 雪落无声 v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.6.0'} · 故事基线 v20.0
         </div>
       </div>
     </div>

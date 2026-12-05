@@ -30,9 +30,10 @@ describe("ordinary response points", () => {
     [narration("门边的人敛袖肃立，等你开口。")],
   ].map(blocks => ({ blocks, text: blocks[0]!.text })))("accepts semantic extraction and preserves prose for $text", ({ blocks }) => {
     const approved = approveNarrative(ctx, proposal(blocks));
-    expect(approved.response).toEqual(stop);
+    const response = blocks[0]!.kind === "dialogue" ? { ...stop, asker_display_name: "守卫" } : stop;
+    expect(approved.response).toEqual(response);
     expect(approved.proposal.blocks).toEqual(blocks);
-    expect(approved.events).toEqual([{ type: "response_point_set", response_point: stop }]);
+    expect(approved.events).toEqual([{ type: "response_point_set", response_point: response }]);
   });
 
   it("retains ordinary time and a paraphrased public observation", () => {
@@ -57,7 +58,8 @@ describe("ordinary response points", () => {
     const voice = { kind: "dialogue", speaker: "unknown", text: question } as const;
     expect(() => approveNarrative(concealed, proposal([voice, narration("她抬起眼，望着你。")]))).toThrow("Face is out of sight");
     expect(() => approveNarrative(concealed, proposal([voice, narration("积雪从窗沿簌簌落下，她的嘴角跟着翘起来。")]))).toThrow("Face is out of sight");
-    expect(approveNarrative(concealed, proposal([voice, narration("她没有再开口。")])).response).toEqual(stop);
+    expect(approveNarrative(concealed, proposal([voice, narration("她没有再开口。")])).response)
+      .toEqual({ ...stop, asker_display_name: "未知声源" });
   });
 
   it("reserves explicit player blocks and speech for the player", () => {
@@ -74,14 +76,16 @@ describe("fast-forward dialogue stops", () => {
     const text = "姓名？从哪儿来？";
     const blocks = [narration("更鼓刚歇，守卫走到你跟前。"), dialogue(`「${text}」`)];
     expect(fastForwardQuestion(blocks)).toBe(text);
-    expect(approveNarrative(forward, proposal(blocks, { ...stop, question: text })).response).toEqual({ ...stop, question: text });
+    expect(approveNarrative(forward, proposal(blocks, { ...stop, question: text })).response)
+      .toEqual({ ...stop, question: text, asker_display_name: "守卫" });
   });
 
   it("can stop on an exact labeled guard request without a question mark", () => {
     const text = "姓名，哪里人氏。";
     const blocks = [narration("守卫把册子推到案沿。"), dialogue(text)];
     expect(fastForwardQuestion(blocks)).toBe(text);
-    expect(approveNarrative(forward, proposal(blocks, { ...stop, question: text })).response).toEqual({ ...stop, question: text });
+    expect(approveNarrative(forward, proposal(blocks, { ...stop, question: text })).response)
+      .toEqual({ ...stop, question: text, asker_display_name: "守卫" });
   });
 
   it("continues waiting through questions that do not require the player's reply", () => {

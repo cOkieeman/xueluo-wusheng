@@ -73,7 +73,7 @@ interface CodexPendingDecision {
 
 type CodexResponsePoint =
   | { type: 'free_action' }
-  | { type: 'npc_question_pending'; question: string }
+  | { type: 'npc_question_pending'; question: string; asker_display_name?: string }
   | { type: 'decision_confirmation'; decision_id: string }
   | { type: 'continue_allowed' }
   | { type: 'ended_or_epilogue' };
@@ -209,6 +209,53 @@ function deriveCheckpointTag(snap: CodexPlayerSnapshot): 'S01' | 'S02' | 'S03' |
   return 'S01';
 }
 
+function resolvePendingQuestionAsker(snap: CodexPlayerSnapshot): {
+  displayName: string;
+  identityConfirmed: boolean;
+} {
+  if (snap.response_point.type === 'npc_question_pending') {
+    const explicit = snap.response_point.asker_display_name?.trim();
+    if (explicit) {
+      return {
+        displayName: explicit,
+        identityConfirmed: explicit !== '未知声源'
+      };
+    }
+  }
+
+  // Prefer the actual speaker of the latest dialogue block so guards/innkeepers/unconfirmed
+  // voices never get mislabelled or prematurely spoiled as 「林翩翩」.
+  for (let i = snap.latest_blocks.length - 1; i >= 0; i -= 1) {
+    const block = snap.latest_blocks[i];
+    if (block.kind !== 'dialogue') continue;
+    if (block.speaker) {
+      if (!block.speaker.identity_confirmed) {
+        return {
+          displayName: block.speaker.display_name || '未知声源',
+          identityConfirmed: false
+        };
+      }
+      return {
+        displayName: block.speaker.display_name || '在场之人',
+        identityConfirmed: true
+      };
+    }
+    // Engine omits speaker on non-enumerated NPCs (caretaker, innkeeper, driver, steward, etc.)
+    return { displayName: '在场之人', identityConfirmed: true };
+  }
+
+  if (snap.stage.visibility_mode === 'unknown_voice') {
+    return { displayName: '未知声源', identityConfirmed: false };
+  }
+  if (
+    (snap.stage.visibility_mode === 'face_to_face' && snap.stage.character_asset_id) ||
+    snap.stage.visibility_mode === 'behind_wall'
+  ) {
+    return { displayName: '林翩翩', identityConfirmed: true };
+  }
+  return { displayName: '在场之人', identityConfirmed: true };
+}
+
 function mapSnapshot(
   snap: CodexPlayerSnapshot,
   branchLabel = '主线',
@@ -234,19 +281,18 @@ function mapSnapshot(
         : '永定门外 · 早春'
   };
 
-  const pendingQuestion =
+  const pendingAsker =
     snap.response_point.type === 'npc_question_pending'
+      ? resolvePendingQuestionAsker(snap)
+      : null;
+
+  const pendingQuestion =
+    snap.response_point.type === 'npc_question_pending' && pendingAsker
       ? {
           question_id: `q_${snap.turn_id ?? 'cur'}`,
           turn_id: snap.turn_id ?? 'turn_0',
-          asker_display_name:
-            snap.stage.visibility_mode === 'unknown_voice'
-              ? '未知声源'
-              : snap.stage.visibility_mode === 'face_to_face' ||
-                  snap.stage.visibility_mode === 'behind_wall'
-                ? '林翩翩'
-                : '在场之人',
-          identity_confirmed: snap.stage.visibility_mode !== 'unknown_voice',
+          asker_display_name: pendingAsker.displayName,
+          identity_confirmed: pendingAsker.identityConfirmed,
           summary: snap.response_point.question
         }
       : null;
@@ -367,8 +413,16 @@ function translateToCodexCommand(cmd: PlayerCommand): Record<string, unknown> {
       };
     case 'activate_branch':
       return { ...base, payload: { branch_id: String(cmd.payload.branch_id ?? '') } };
-    case 'fast_forward':
-      return { ...base, payload: { minutes: Number(cmd.payload.minutes ?? 60) } };
+    case 'fast_forward': {
+      const until = typeof cmd.payload.until === 'string' ? cmd.payload.until.trim() : '';
+      return {
+        ...base,
+        payload: {
+          minutes: Number(cmd.payload.minutes ?? 60),
+          ...(until ? { until } : {})
+        }
+      };
+    }
     case 'edit_fact':
     case 'revise_expression':
       return {
@@ -631,6 +685,44 @@ export class LocalEngineBridgeRuntime implements GameRuntimePort {
       >('submitCommand', [campaignId, wireCmd]);
 
       if (!res.ok) {
+        // Forward-compatibility fallback: if user provided a custom fast_forward `until` target
+        // against an engine build that hasn't yet added `until` to FastForwardSchema, fall back
+        // gracefully to an explicit waiting player_action instead of failing with INVALID_INPUT.
+        const customUntil =
+          cmd.command_type === 'fast_forward' && typeof cmd.payload.until === 'string'
+            ? cmd.payload.until.trim()
+            : '';
+        if (customUntil && res.error.code === 'INVALID_INPUT') {
+          const fallbackWire = translateToCodexCommand({
+            ...cmd,
+            operation_id: `${cmd.operation_id}_ff`,
+            command_type: 'player_action',
+            payload: {
+              text: `我先按捺等候，一直等到${customUntil}（途中如遇旁人问话或变故便即刻停下）。`
+            }
+          });
+          const fallbackRes = await this.rpc<
+            | {
+                ok: true;
+                operation_id: string;
+                turn_id: string | null;
+                status: 'accepted' | 'completed';
+                snapshot: CodexPlayerSnapshot;
+              }
+            | { ok: false; error: CodexRuntimeError }
+          >('submitCommand', [campaignId, fallbackWire]);
+          if (!fallbackRes.ok) {
+            return { ok: false, error: mapError(fallbackRes.error) };
+          }
+          const mappedFallback = await this.hydrateSnapshot(fallbackRes.snapshot);
+          return {
+            ok: true,
+            async_accepted: fallbackRes.status === 'accepted',
+            turn_id: fallbackRes.turn_id,
+            snapshot: mappedFallback,
+            approved_cues: mappedFallback.approved_cues ?? []
+          };
+        }
         return { ok: false, error: mapError(res.error) };
       }
 
@@ -920,31 +1012,43 @@ export class LocalEngineBridgeRuntime implements GameRuntimePort {
   }
 
   async getBuiltinModelStatus(): Promise<BuiltinModelStatus> {
+    const empty: BuiltinModelStatus = {
+      available: false,
+      label: '',
+      provider: null,
+      model: null,
+      active: false,
+      active_id: null,
+      profiles: []
+    };
     try {
       if (isAndroidNativeHostReady()) {
         return getAndroidBuiltinModelStatus();
       }
       const desktop = getDesktopBridge();
       if (desktop?.getBuiltinModelStatus) {
-        return desktop.getBuiltinModelStatus();
+        const res = await desktop.getBuiltinModelStatus();
+        return { ...empty, ...res, profiles: Array.isArray(res?.profiles) ? res.profiles : [] };
       }
       const res = await fetch('/_local-engine/builtin-status', { method: 'GET' });
       if (!res.ok) {
-        return { available: false, label: '', provider: null, model: null, active: false };
+        return empty;
       }
-      return (await res.json()) as BuiltinModelStatus;
+      const parsed = (await res.json()) as Partial<BuiltinModelStatus>;
+      return { ...empty, ...parsed, profiles: Array.isArray(parsed?.profiles) ? parsed.profiles : [] };
     } catch {
-      return { available: false, label: '', provider: null, model: null, active: false };
+      return empty;
     }
   }
 
-  async activateBuiltinModel(): Promise<PublicModelConfig> {
+  async activateBuiltinModel(profileId?: string): Promise<PublicModelConfig> {
     if (isAndroidNativeHostReady()) {
-      const saved = await activateAndroidBuiltinModel();
+      const saved = await activateAndroidBuiltinModel(profileId);
       return {
         provider: saved.provider,
         base_url: saved.base_url,
         model_id: saved.model,
+        extractor_model_id: saved.extractor_model || undefined,
         has_api_key: saved.has_api_key,
         masked_key_hint: '内置体验模型',
         temperature: 0.7,
@@ -959,13 +1063,18 @@ export class LocalEngineBridgeRuntime implements GameRuntimePort {
       provider: PublicModelConfig['provider'];
       base_url: string;
       model: string;
+      extractor_model?: string;
       has_api_key: boolean;
       timeout_seconds?: number;
     }>;
     if (desktop?.activateBuiltinModel) {
-      json = (await desktop.activateBuiltinModel()) as typeof json;
+      json = (await desktop.activateBuiltinModel(profileId)) as typeof json;
     } else {
-      const res = await fetch('/_local-engine/activate-builtin', { method: 'POST' });
+      const res = await fetch('/_local-engine/activate-builtin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(profileId ? { profileId } : {})
+      });
       json = (await res.json()) as typeof json;
     }
     if (!json.ok || !json.data) {
@@ -975,6 +1084,7 @@ export class LocalEngineBridgeRuntime implements GameRuntimePort {
       provider: json.data.provider,
       base_url: json.data.base_url,
       model_id: json.data.model,
+      extractor_model_id: json.data.extractor_model || undefined,
       has_api_key: json.data.has_api_key,
       masked_key_hint: '内置体验模型',
       temperature: 0.7,

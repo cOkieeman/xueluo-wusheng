@@ -14,7 +14,9 @@ contextBridge.exposeInMainWorld('xueluoDesktop', {
 
   getBuiltinModelStatus: () => ipcRenderer.invoke('xueluo:builtin-status'),
 
-  activateBuiltinModel: () => ipcRenderer.invoke('xueluo:activate-builtin'),
+  activateBuiltinModel: (profileId) => ipcRenderer.invoke('xueluo:activate-builtin', profileId),
+
+  exportDiagnostics: (campaignId) => ipcRenderer.invoke('xueluo:diagnostics:export', campaignId),
 
   subscribeEvents: (campaignId, afterCursor, onEvent) => {
     const subId = `sub_${++subCounter}_${Date.now().toString(36)}`;

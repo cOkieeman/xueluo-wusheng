@@ -56,6 +56,25 @@ describe("v20.0 seven formal illustrations", () => {
   it("does not use a passing downward glance as CG06 evidence", () => {
     expect(cues("cg06", samples.cg06.state, "她垂眼数着桌上的铜钱。").some(c => c.channel === "cg")).toBe(false);
   });
+  it("does not use a neighboring hypothetical, unseen or paragraph-separated prayer to approve a temple CG", () => {
+    const evidence = "门边映出她的背影";
+    const state = samples.cg02.state;
+    expect(cues("cg02", state, "要是她在殿内神像前跪着。" + evidence + "。", evidence)).toEqual([]);
+    expect(cues("cg02", state, "神像前并未见她跪拜。" + evidence + "。", evidence)).toEqual([]);
+    expect(cues("cg02", state, "神像前她正跪拜。\n\n" + evidence + "。", evidence)).toEqual([]);
+  });
+  it("recognizes the actual MiniMax near prayer view without treating a folded-hand posture alone as prayer", () => {
+    const state = samples.cg03.state;
+    const evidence = "从这个角度只能看见她小半张侧脸";
+    const posture = "那名女子仍伏在蒲团上，双手合在身前，香烟从她低垂的眉目前缓缓掠过。";
+    expect(cues("cg03", state, posture + evidence + "。", evidence)).toEqual([
+      expect.objectContaining({ asset_id: "cg_03" }),
+    ]);
+    expect(cues("cg03", state, "她双手合在身前站着。" + evidence + "。", evidence)).toEqual([]);
+    expect(cues("cg03", state, "如果" + posture + evidence + "。", evidence)).toEqual([]);
+    expect(cues("cg03", state, "她并未伏在蒲团上，双手合在身前。" + evidence + "。", evidence)).toEqual([]);
+    expect(cues("cg03", { ...state, visibility: "behind_wall" }, posture + evidence + "。", evidence)).toEqual([]);
+  });
   it.each(Object.keys(samples) as IllustrationId[])("approves %s with the original PNG dimensions only at its actual viewpoint", async id => {
     const {state,text,nearMiss} = samples[id];
     const cg = cues(id,state,text).find(cue => cue.channel === "cg");

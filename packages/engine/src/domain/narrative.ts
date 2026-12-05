@@ -4,9 +4,10 @@ import { CalendarMilestoneSchema, NarrativeProposalSchema } from "@xueluo/contra
 import type { NarrativeProposal, StoryContext, WorldEvent, WorldState } from "@xueluo/contracts/internal";
 import { canEavesdrop, GATE_RULE, usefulOrdinaryRoll } from "./rules.js";
 import { reduceEvent } from "./reducer.js";
-import { calendarFor, InvalidCalendarEvent, shelterTransferWindowOpen } from "./calendar.js";
+import { calendarFor, calendarHas, getStoryMoment, hasRecognizedPianpian, InvalidCalendarEvent, shelterTransferWindowOpen } from "./calendar.js";
+import { storyTimeMismatch } from "./story-clock.js";
 import { fastForwardBudget, maxPlayerActionMinutes } from "./fast-forward.js";
-import { checkFastForwardBoundary } from "./fast-forward-boundary.js";
+import { checkFastForwardBoundary, narratedMinutes, writerWait } from "./fast-forward-boundary.js";
 import { approvesEndingEvent, normalizePendingReconciliation, ReconciliationProposalError } from "./ending-evidence.js";
 import { shouldRollFate } from "./ending.js";
 
@@ -23,21 +24,67 @@ const internalTerms = [
   "cg_conditions", "future_events", "narrator_notes", "short_action_time_limit_minutes", "action_time_limit_minutes", "turn_preset", "calendar_events", "scene_moves",
   "scene_contacts", "eavesdropping_decision", "question_from", "last_dialogue", "fast_forward_question_option", "calendar_focus", "departure_focus",
   "evidence_from_block", "writer_issue", "player_agency", "unauthorized_transition", "wall_crack", "passage_fact", "快进时限", "后台节点",
+  "shared_knowledge", "publicly_known", "previously_disclosed", "幕后人物记忆", "waited_minutes",
 ];
+export const pianpianName = /林翩翩|翩翩|林姑娘|林氏|林悔儿|pianpian/iu;
+const privateReflection = (note: string) => Array.from(note.replace(/[\p{P}\p{Z}\s]/gu, "")).length >= 5;
+type PublicScope = "response_point" | "fact" | "decision";
 
-function assertVisible(text: string, context: StoryContext, scope?: "response_point" | "fact" | "decision"): void {
+function rejectPrivate(scope?: PublicScope): never {
+  const message = "Private narrative material";
+  throw new InvalidProposal(message, scope ? `${message} (${scope})` : message);
+}
+
+function assertIdentityVisible(text: string, state: WorldState, scope?: PublicScope): void {
+  if (!state.identity_known && state.visibility !== "offstage" && pianpianName.test(text)) rejectPrivate(scope);
+}
+
+function assertVisible(text: string, context: StoryContext, scope?: PublicScope): void {
   const { state, history, command } = context;
-  const names = state.identity_known || state.visibility !== "unknown_voice" ? [] : ["林翩翩", "翩翩", "林姑娘", "林氏", "pianpian"];
   const playerWords = "text" in command.payload ? command.payload.text : "";
   const known = history.map((block) => block.text).join("\n") + "\n" + playerWords;
-  const undisclosed = Object.values(state.knowledge).flat().filter((value) => !known.includes(value) && !state.facts.includes(value));
-  const privatePhrases = [...names, ...state.reflection, ...undisclosed, "Reflection", "主持私记", "私用索引", "02_原作文本.md"];
+  const shared = new Set([...state.facts, ...(state.shared_knowledge ?? []), ...(context.previously_disclosed ?? [])]);
+  const undisclosed = Object.values(state.knowledge).flat().filter(value => !shared.has(value) && !known.includes(value));
+  const privatePhrases = [...state.reflection.filter(privateReflection), ...undisclosed, "Reflection", "主持私记", "私用索引", "02_原作文本.md"];
   const lower = text.toLowerCase();
   if (internalTerms.some(term => lower.includes(term)) ||
       privatePhrases.some((phrase) => phrase.length >= 2 && lower.includes(phrase.toLowerCase()))) {
-    const message = "Private narrative material";
-    throw new InvalidProposal(message, scope ? `${message} (${scope})` : message);
+    rejectPrivate(scope);
   }
+}
+
+// A farewell can be listed before its dialogue by the extractor. Preserve all other event boundaries.
+function recordBeforeFarewell(events: NarrativeProposal["events"], state: WorldState) {
+  if (state.visibility === "offstage") return events;
+  const exit = events.findIndex(event => event.type === "scene_contact" && event.mode === "offstage");
+  if (exit < 0) return events;
+  let end = exit + 1;
+  for (const event of events.slice(end)) {
+    if (event.type !== "npc_reflected" && !(event.type === "npc_learned" && event.npc === "pianpian")) break;
+    end++;
+  }
+  return [...events.slice(0, exit), ...events.slice(exit + 1, end), events[exit]!, ...events.slice(end)];
+}
+
+function questionFor(point: NarrativeProposal["response_point"], blocks: NarrativeProposal["blocks"], state: WorldState): NarrativeProposal["response_point"] {
+  if (point.type !== "npc_question_pending") return point;
+  const { asker_display_name: label, ...question } = point;
+  let index = blocks.length - 1;
+  while (index >= 0 && !blocks[index]!.text.includes(point.question)) index--;
+  const anchor = index >= 0 ? blocks[index] : blocks.filter(block => block.kind === "dialogue").at(-1);
+  const speaker = anchor?.speaker;
+  if (speaker === "guard") return { ...question, asker_display_name: "守卫" };
+  if (speaker === "unknown" || speaker === "pianpian") {
+    return { ...question, asker_display_name: speaker === "pianpian" && state.identity_known ? "林翩翩" : "未知声源" };
+  }
+  if (!label) return question;
+  if (pianpianName.test(label) && !state.identity_known) return { ...question, asker_display_name: "未知声源" };
+  const attribution = index >= 0 ? blocks.slice(Math.max(0, index - 1), index + 1) : blocks;
+  const roles = /^(?:守卫|官差|看院人|管院人|掌柜|车夫|店小二|小二|老王|老林头|管事|婆子|春杏|顾福|门房|郎中|大夫|偏院看守|在场之人|未知声源)$/u;
+  if ((roles.test(label) || (label === "林翩翩" && state.identity_known)) && attribution.some(block => block.text.includes(label))) {
+    return { ...question, asker_display_name: label };
+  }
+  return question;
 }
 
 export function lockedTutorialProposal(decision: StoryContext["decision"]): NarrativeProposal | undefined {
@@ -88,6 +135,14 @@ export function approveNarrative(context: StoryContext, raw: unknown): {
     throw new InvalidProposal("Engine-owned block kind");
   }
   if (proposal.blocks.some(block => block.speaker === "player")) throw new InvalidProposal("Narrator spoke for the player");
+  const tutorial = lockedTutorialProposal(decision);
+  const assertTurnIdentity = (at: WorldState) => {
+    assertIdentityVisible(publicText, at);
+    if (proposal.response_point.type === "npc_question_pending") {
+      assertIdentityVisible(proposal.response_point.question, at, "response_point");
+    }
+  };
+  if (isOoc || proposal.decision || tutorial) assertTurnIdentity(state);
   if (isOoc) {
     if (proposal.decision || proposal.events.length || proposal.presentation?.length) {
       throw new InvalidProposal("Out-of-character answer changes story");
@@ -107,6 +162,7 @@ export function approveNarrative(context: StoryContext, raw: unknown): {
       if (!usefulOrdinaryRoll(proposal.decision, state.player_specialty)) throw new InvalidProposal("Roll cannot affect the outcome");
       for (const clue of [proposal.decision.action_summary, proposal.decision.success_stakes, proposal.decision.failure_stakes]) {
         assertVisible(clue, context, "decision");
+        assertIdentityVisible(clue, state, "decision");
       }
       return { proposal, events: [], response: state.response_point };
     }
@@ -117,7 +173,6 @@ export function approveNarrative(context: StoryContext, raw: unknown): {
     };
     return { proposal: preview, events: [], response: state.response_point };
   }
-  const tutorial = lockedTutorialProposal(decision);
   if (tutorial) {
     const events: WorldEvent[] = [{ type: "tutorial_used" }, { type: "response_point_set", response_point: tutorial.response_point }];
     if (decision?.succeeded) events.unshift({ type: "player_observed", fact: "城门因畏痘加查。队中人转述，已出痘者中旗人十之八九、汉人十之三四未能熬过。" });
@@ -125,10 +180,11 @@ export function approveNarrative(context: StoryContext, raw: unknown): {
   }
   const events: WorldEvent[] = [];
   let next = state;
+  let lastContact = state;
   let elapsed = 0;
   let reachedChoice = false;
-  for (const proposed of proposal.events) {
-    const event: WorldEvent = proposed.type === "time_elapsed" ? { type: "story_time_advanced", minutes: proposed.minutes } : proposed;
+  for (const proposed of recordBeforeFarewell(proposal.events, state)) {
+    let event: WorldEvent = proposed.type === "time_elapsed" ? { type: "story_time_advanced", minutes: proposed.minutes } : proposed;
     if (forward && !["story_time_advanced", "player_observed", "scene_contact"].includes(event.type)) {
       throw new InvalidProposal("Waiting does not authorize another action");
     }
@@ -158,6 +214,11 @@ export function approveNarrative(context: StoryContext, raw: unknown): {
         if (forward && events.some(previous => previous.type === "scene_contact" && previous.mode !== "offstage")) {
           throw new InvalidProposal("Fast forward continued past a player choice");
         }
+        if (event.mode === "face_to_face") {
+          const identified = event.identified ?? (hasRecognizedPianpian(next) || calendarHas(next, "player_first_sleep"));
+          // Preserve the legacy record shape for already identified contact.
+          if (!identified) event = { ...event, identified: false };
+        }
         break;
       case "wall_discovered":
         break;
@@ -181,16 +242,23 @@ export function approveNarrative(context: StoryContext, raw: unknown): {
         break;
       }
       case "npc_learned":
-        if (event.npc !== "pianpian" || next.visibility === "offstage" ||
+        if (!(event.npc === "pianpian" && next.visibility !== "offstage" ||
+              event.npc === "guard" && next.location === "yongding_gate") ||
             !event.fact.trim() || (event.source === "heard_from_player" && !playerAction)) {
           throw new InvalidProposal("Knowledge lacks a source");
         }
         assertVisible(event.fact, context, "fact");
         assertVisible(event.fact, { ...context, state: next }, "fact");
+        // Only approved evidence may mark an NPC observation safe beyond the history window.
+        {
+          const { publicly_known: _ignored, ...learned } = event;
+          event = publicText.includes(learned.fact) || context.history.some(block => block.text.includes(learned.fact))
+            ? { ...learned, publicly_known: true } : learned;
+        }
         break;
       case "npc_reflected":
         if (next.visibility === "offstage" || decision) throw new InvalidProposal("Absent character reflection");
-        if (publicText.includes(event.observation)) throw new InvalidProposal("Private reflection in player prose");
+        if (privateReflection(event.observation) && publicText.includes(event.observation)) throw new InvalidProposal("Private reflection in player prose");
         break;
       case "player_observed":
         if (!event.fact.trim() || decision?.succeeded === false) throw new InvalidProposal("Observation not earned");
@@ -231,11 +299,47 @@ export function approveNarrative(context: StoryContext, raw: unknown): {
       }
       throw error;
     }
+    if (next.visibility !== "offstage") lastContact = next;
     events.push(event);
     if (forward && (event.type === "player_observed" || (event.type === "scene_contact" && event.mode !== "offstage"))) reachedChoice = true;
   }
+  // Closing a door does not retroactively reveal the identity of an anonymous contact.
+  const publicIdentity = next.visibility === "offstage" ? lastContact : next;
+  if (next.location === "pox_temple" && !hasRecognizedPianpian(state)) {
+    const recognizedInProse = proposal.blocks.some(block => block.kind === "narration" &&
+      block.text.split(/[。！？\n]/u).some(line =>
+        /(?:认出了?|认得出|就是|^是)[^，。！？\n]{0,14}(?:林翩翩|翩翩)(?=[，、\s]|$)/u.test(line.trim()) &&
+        !/认不出|没认出|并非|是不是|不是|也许|莫非|仿佛/u.test(line)));
+    const namedByPlayer = playerAction && pianpianName.test(command.payload.text);
+    if ((recognizedInProse || publicIdentity.identity_known) &&
+        !calendarHas(state, "player_first_sleep") && !namedByPlayer) {
+      throw new InvalidProposal("Temple first sight disclosed identity");
+    }
+    if (recognizedInProse && !publicIdentity.identity_known) throw new InvalidProposal("Temple recognition needs contact");
+  }
+  assertTurnIdentity(publicIdentity);
+  for (const event of events) {
+    if (event.type === "npc_learned" || event.type === "player_observed") assertIdentityVisible(event.fact, publicIdentity, "fact");
+  }
   if (forward && elapsed === 0 && !reachedChoice && proposal.response_point.type !== "npc_question_pending") {
     throw new InvalidProposal("No elapsed time or actual interruption was established");
+  }
+  if (forward) {
+    const writerMinutes = writerWait(raw);
+    if (writerMinutes !== undefined) {
+      if (elapsed !== writerMinutes) throw new InvalidProposal("Wait time does not match writer evidence");
+    } else if (command.payload.until) {
+      const totals = proposal.blocks.filter(block => block.kind === "narration").flatMap(block => narratedMinutes(block.text));
+      if ((elapsed > 0 && !totals.includes(elapsed)) || (elapsed === 0 && totals.some(minutes => minutes > 0))) {
+        throw new InvalidProposal("Targeted wait time does not match the narration");
+      }
+    }
+  }
+  if (playerAction) {
+    const mismatch = storyTimeMismatch(proposal.blocks, getStoryMoment(state), getStoryMoment(next));
+    if (mismatch === "backward") throw new InvalidProposal("Narration goes backward in story time");
+    if (mismatch === "ahead") throw new InvalidProposal("Narrated time advance needs a matching event");
+    if (mismatch === "overshot") throw new InvalidProposal("Elapsed time overshoots the narrated period");
   }
   if (!context.fate && shouldRollFate(next) &&
       /(?:翩翩|她).{0,12}(?:活下来|活了下来|生还|没能活|死了|身亡|病故|病亡|痊愈|咽气|必死|肯定没事)|[五5]成|一半.{0,4}(?:希望|机会)|50\s*%|(?:1|一)[—至到-](?:10|十)/u.test(publicText)) {
@@ -248,13 +352,12 @@ export function approveNarrative(context: StoryContext, raw: unknown): {
       throw new InvalidProposal("Face is out of sight");
     }
   }
-  // A move can also close a door or leave the character behind within this turn.
-  assertVisible(publicText, { ...context, state: next });
   if (proposal.response_point.type === "npc_question_pending") {
     assertVisible(proposal.response_point.question, { ...context, state: next }, "response_point");
   }
-  events.push({ type: "response_point_set", response_point: response.data });
-  return { proposal, events, response: response.data };
+  const point = questionFor(proposal.response_point, proposal.blocks, publicIdentity);
+  events.push({ type: "response_point_set", response_point: point });
+  return { proposal: { ...proposal, response_point: point }, events, response: point };
 }
 
 export function projectBlocks(proposal: NarrativeProposal, context: StoryContext, id: string, state: WorldState): StoryBlock[] {
@@ -271,8 +374,9 @@ export function projectBlocks(proposal: NarrativeProposal, context: StoryContext
   for (const block of proposal.blocks) {
     let speaker: StoryBlock["speaker"];
     if (command.command_type !== "ooc_question" && block.speaker) {
-      if (block.speaker === "pianpian" && state.visibility === "offstage") throw new InvalidProposal("Absent character speech");
-      if (block.speaker === "unknown" || (block.speaker === "pianpian" && !state.identity_known)) {
+      const heard = state.visibility === "offstage" ? context.state : state;
+      if (block.speaker === "pianpian" && heard.visibility === "offstage") throw new InvalidProposal("Absent character speech");
+      if (block.speaker === "unknown" || (block.speaker === "pianpian" && !heard.identity_known)) {
         speaker = { display_name: "未知声源", identity_confirmed: false };
       } else {
         const display_name = block.speaker === "pianpian" ? "林翩翩" : block.speaker === "player" ? "方知宥" : "守卫";

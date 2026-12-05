@@ -105,7 +105,8 @@ it("versions only the selected adopted prose and consistently publishes the same
   const afterAside = await game.getPlayerState(cid);
   expect(afterAside.response_point).toEqual(second.snapshot.response_point);
   await act(game,afterAside,"我点了点头。");
-  expect(contexts.at(-1)?.state.response_point).toEqual({ type: "npc_question_pending", question: "你还\n　来吗?" });
+  expect(contexts.at(-1)?.state.response_point)
+    .toEqual({ type: "npc_question_pending", question: "你还\n　来吗?", asker_display_name: "林翩翩" });
 });
 
 it("inherits only visible historical revisions at a fork and clamps a reader to a shorter displayed version", async () => {

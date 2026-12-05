@@ -20,6 +20,11 @@ export function calendarHas(state: WorldState, milestone: CalendarMilestone): bo
   return state.calendar?.milestones[milestone] !== undefined;
 }
 
+export function hasRecognizedPianpian(state: WorldState): boolean {
+  return state.calendar?.recognized_pianpian === true ||
+    (state.identity_known && ["face_to_face", "behind_wall"].includes(state.visibility));
+}
+
 export function advanceStoryClock(state: WorldState, minutes: number): WorldState {
   if (!Number.isSafeInteger(minutes) || minutes <= 0) throw new InvalidCalendarEvent("Invalid story duration");
   const calendar = calendarFor(state);
@@ -285,7 +290,7 @@ function move(state: WorldState, calendar: CalendarState, event: Extract<Calenda
   const disguise = method === "residence_disguise" ||
     (calendar.disguised_residence_visit && residence.has(from) && residence.has(location));
   return {
-    ...state, calendar: { ...calendar, disguised_residence_visit: disguise },
+    ...state, calendar: { ...calendar, disguised_residence_visit: disguise, recognized_pianpian: hasRecognizedPianpian(state) },
     location, gate_queue: false, identity_known: false, visibility: "offstage",
     cg06_doorway: location === "courtyard" || location === "prince_residence_doorway",
     scene: { ...state.scene, ...describeStoryMoment(calendar.clock), location_label: labels[location] },
@@ -315,8 +320,10 @@ function recordMilestone(state: WorldState, calendar: CalendarState, event: Extr
   if (requirements.some((key) => !calendar.milestones[key] || compareStoryMoments(occurred, calendar.milestones[key]!) < 0)) {
     throw new InvalidCalendarEvent("A confirmed preceding event is missing");
   }
-  if (item?.fixed && !(milestone === "doduo_onset" && basis === "independent_onset") &&
-      compareStoryMoments(occurred, item.fixed) < 0) {
+  // The default pacing still pauses around 20:00, but actual first sleep can begin at dusk.
+  const earliest = milestone === "player_first_sleep" ? feb(10, 18) : item?.fixed;
+  if (earliest && !(milestone === "doduo_onset" && basis === "independent_onset") &&
+      compareStoryMoments(occurred, earliest) < 0) {
     throw new InvalidCalendarEvent("The fixed scene has not begun");
   }
   if (milestone === "pianpian_illness_reported" &&
@@ -391,7 +398,7 @@ export function reduceCalendarEvent(state: WorldState, event: CalendarEvent): Wo
     if (searched !== calendar.wall.site || calendar.wall.discovered_at) throw new InvalidCalendarEvent("Crack not here or already discovered");
     return { ...state, calendar: { ...calendar, wall: { ...calendar.wall, discovered_at: calendar.clock } } };
   }
-  if (event.mode === "face_to_face" && !mayMeetPianpian(state) &&
+  if (event.mode === "face_to_face" && state.visibility !== "face_to_face" && !mayMeetPianpian(state) &&
       !(state.location === "courtyard" && (state.cg06_doorway || calendar.milestones.pianpian_courtyard_moved))) {
     throw new InvalidCalendarEvent("No established opportunity to meet");
   }
@@ -399,11 +406,12 @@ export function reduceCalendarEvent(state: WorldState, event: CalendarEvent): Wo
       !["courtyard", "courtyard_outer_wall", "prince_residence_doorway", "observation_ward"].includes(state.location)) {
     throw new InvalidCalendarEvent("No wall-side conversation established");
   }
-  const known = calendar.recognized_pianpian === true || (state.identity_known && state.visibility !== "offstage");
+  const known = hasRecognizedPianpian(state);
   if (event.mode === "behind_wall" && !known) {
     throw new InvalidCalendarEvent("This voice has not been established");
   }
-  const identified = event.mode === "face_to_face" || event.mode === "behind_wall";
+  // Recorded contacts from older saves omitted identified and already represented recognition.
+  const identified = (event.mode === "face_to_face" && event.identified !== false) || event.mode === "behind_wall";
   return { ...state, calendar: { ...calendar, recognized_pianpian: known || identified }, visibility: event.mode, identity_known: identified };
 }
 

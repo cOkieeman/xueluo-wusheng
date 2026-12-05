@@ -6,7 +6,7 @@ import { approveNarrative } from "../../packages/engine/src/domain/narrative.js"
 import { createModelNarrator } from "../../packages/engine/src/narrative/index.js";
 import { createModelService } from "../../packages/engine/src/providers/index.js";
 import { createStoryIndex } from "../../packages/engine/src/retrieval/index.js";
-import { memorySecrets, storySource } from "../support/game.js";
+import { expectPromptRepair, memorySecrets, storySource } from "../support/game.js";
 
 const gate = internalFixtures.S01;
 const context: StoryContext = {
@@ -72,10 +72,11 @@ describe("model response-point copies in the events array", () => {
     const { result, prompts } = await runWriterAndExtractor(dialogue, [{ events: [entry], response_point: pending }]);
     await expect(result).rejects.toMatchObject({ code: "INVALID_PROPOSAL", internalReason: expect.stringContaining("$.events[0].type=invalid_union_discriminator") });
     expect(prompts).toHaveLength(4);
-    expect(prompts[2]!.system).toContain("npc_question_pending、free_action、continue_allowed 只能放在顶层 response_point");
-    expect(prompts[2]!.system).toContain("event_choices");
-    expect(prompts[2]!.system).toContain("events: []");
-    expect(prompts[2]!.system).not.toContain("UNTRUSTED");
-    expect(prompts[2]!.user).toBe(prompts[1]!.user);
+    const correction = expectPromptRepair(prompts[1]!.user, prompts[2]!.user);
+    expect(prompts[2]!.system).toBe(prompts[1]!.system);
+    expect(correction).toContain("npc_question_pending、free_action、continue_allowed 只能放在顶层 response_point");
+    expect(correction).toContain("event_choices");
+    expect(correction).toContain("events: []");
+    expect(correction).not.toContain("UNTRUSTED");
   });
 });

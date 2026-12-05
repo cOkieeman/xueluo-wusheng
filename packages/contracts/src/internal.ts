@@ -4,7 +4,7 @@ export { EndingStateSchema, EndingOutcomeSchema, EndingPhaseSchema, FateRecordSc
 export type { EndingState, EndingOutcome, EndingEvent, FateRecord } from "./ending.js";
 import {
   CONTRACT_VERSION, STORY_VERSION, PlayerCommandSchema, PendingDecisionSchema, PlayerSnapshotSchema,
-  ResponsePointSchema, SceneMetaSchema, SpecialtySchema, StoryBlockKindSchema, StoryBlockSchema, VisibilitySchema,
+  NpcQuestionResponsePointSchema, ResponsePointSchema, SceneMetaSchema, SpecialtySchema, StoryBlockKindSchema, StoryBlockSchema, VisibilitySchema,
 } from "./public.js";
 
 import { CalendarEventSchemas, CalendarStateSchema, LocationSchema } from "./calendar.js";
@@ -21,6 +21,7 @@ export const WorldStateSchema = z.strictObject({
   player_specialty: SpecialtySchema.nullable(), intro_pending: z.boolean(), gate_queue: z.boolean(),
   gate_tutorial_used: z.boolean(), elapsed_minutes: branchVersion, response_point: ResponsePointSchema,
   relationships: RelationStageSchema, facts: stringList, knowledge: z.record(stringList),
+  shared_knowledge: stringList.optional(),
   reflection: stringList, inventory: stringList,
   cg06_doorway: z.boolean(), calendar: CalendarStateSchema.optional(),
   ending: EndingStateSchema.optional(),
@@ -33,7 +34,8 @@ export const WorldEventSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("left_gate_queue") }),
   z.strictObject({ type: z.literal("time_elapsed"), minutes: z.number().int().min(1).max(1440) }),
   z.strictObject({ type: z.literal("player_observed"), fact: label }),
-  z.strictObject({ type: z.literal("npc_learned"), npc: identifier, fact: label, source: z.enum(["heard_from_player", "observed_in_scene"]) }),
+  z.strictObject({ type: z.literal("npc_learned"), npc: identifier, fact: label,
+    source: z.enum(["heard_from_player", "observed_in_scene"]), publicly_known: z.literal(true).optional() }),
   z.strictObject({ type: z.literal("npc_reflected"), npc: z.literal("pianpian"), observation: label }),
   z.strictObject({ type: z.literal("help_offered") }),
   z.strictObject({ type: z.literal("help_considered") }),
@@ -63,7 +65,7 @@ export const PresentationSuggestionSchema = z.strictObject({
 });
 const NarrativeResponsePointSchema = z.union([
   z.strictObject({ type: z.literal("free_action") }),
-  z.strictObject({ type: z.literal("npc_question_pending"), question: label }),
+  NpcQuestionResponsePointSchema,
   z.strictObject({ type: z.literal("continue_allowed") }),
 ]);
 export const NarrativeProposalSchema = z.strictObject({
@@ -81,6 +83,7 @@ export const StoryContextSchema = z.strictObject({
   story_version: z.literal(STORY_VERSION), campaign_id: identifier, branch_id: identifier, turn_id: identifier,
   generation_attempt_id: identifier, state_version: branchVersion, session_revision: branchVersion,
   command: PlayerCommandSchema, state: WorldStateSchema, history: z.array(StoryBlockSchema), decision: PendingDecisionSchema.optional(),
+  previously_disclosed: stringList.optional(),
   fate: z.strictObject({survived:z.boolean()}).optional(),
 });
 export type WorldState = z.infer<typeof WorldStateSchema>;

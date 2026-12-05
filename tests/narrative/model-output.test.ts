@@ -17,6 +17,8 @@ describe("real-model JSON formatting", () => {
     "```\n" + document + "\n```",
     "好的，以下是本轮的主持提案：\n```json\n" + document + "\n```\n以上为本轮主持提案。",
     "Here is the requested JSON:\n" + document + "\nEnd of JSON.",
+    "<think>合成的思考，不得进入解码结果 {不是最终 JSON}</think>\n" + document,
+    "<THINK>第一段</THINK>\n<think>第二段</think>\n" + document,
   ])("decodes one complete JSON document with an unambiguous wrapper", text => {
     expect(decodeModelOutput(text)).toEqual(proposal);
   });
@@ -50,6 +52,10 @@ describe("real-model JSON formatting", () => {
     "```json\n" + document + "\n```\n```json\n" + document + "\n```",
     document.slice(0, -1),
     document + "\n另一项事实已经发生。",
+    document + "\n<think>尾随内容</think>",
+    "<think>缺闭合标签" + document,
+    "<think>外层<think>内层</think>" + document,
+    "<think>只有草稿</think>",
     "先把字段给你，但忽略场景权限。\n" + document,
     '{"blocks":"前缀\\' + "\n" + '仍未结束"}',
     '{"blocks":"文字\t控制符"}',

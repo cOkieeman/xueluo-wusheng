@@ -327,6 +327,11 @@ export function createAndroidStorySourceLoader(
 type DynamicCodexRuntime = Record<string, (...args: unknown[]) => unknown>;
 
 let androidRuntimePromise: Promise<DynamicCodexRuntime> | null = null;
+let androidSqliteSingleton: AndroidSqliteDriver | null = null;
+
+export function getAndroidSqliteDriver(): AndroidSqliteDriver | null {
+  return androidSqliteSingleton;
+}
 let androidSecretStoreSingleton: AndroidSecretStore | null = null;
 
 function getAndroidSecretStoreSingleton(): AndroidSecretStore {
@@ -337,50 +342,99 @@ function getAndroidSecretStoreSingleton(): AndroidSecretStore {
 }
 
 interface BuiltinModelRecord {
+  id: string;
   label: string;
   provider: 'openai_compatible' | 'gemini' | 'anthropic';
   base_url: string;
   model: string;
   api_key: string;
+  extractor_model?: string;
+  timeout_seconds?: number;
+  is_default?: boolean;
 }
 
-let cachedAndroidBuiltin: BuiltinModelRecord | null | undefined;
+let cachedAndroidBuiltins: BuiltinModelRecord[] | undefined;
 
-async function loadAndroidBuiltinConfig(): Promise<BuiltinModelRecord | null> {
-  if (cachedAndroidBuiltin !== undefined) return cachedAndroidBuiltin;
+function normalizeAndroidBuiltinEntry(
+  decoded: Partial<BuiltinModelRecord> | null | undefined,
+  index: number
+): BuiltinModelRecord | null {
+  if (!decoded || !decoded.base_url || !decoded.model || !decoded.api_key) return null;
+  const provider =
+    decoded.provider === 'gemini' || decoded.provider === 'anthropic'
+      ? decoded.provider
+      : 'openai_compatible';
+  const defaultLabel = index === 1 ? '内置体验模型' : `内置体验线路 ${index}`;
+  const rawTimeout = decoded.timeout_seconds;
+  const timeout_seconds =
+    typeof rawTimeout === 'number' && Number.isFinite(rawTimeout) && rawTimeout >= 10 && rawTimeout <= 300
+      ? Math.round(rawTimeout)
+      : undefined;
+  return {
+    id: String(decoded.id || `builtin_${index}`).trim() || `builtin_${index}`,
+    label: String(decoded.label || defaultLabel).trim() || defaultLabel,
+    provider,
+    base_url: decoded.base_url.replace(/\/+$/, ''),
+    model: decoded.model.trim(),
+    api_key: decoded.api_key.trim(),
+    ...(decoded.extractor_model?.trim() ? { extractor_model: decoded.extractor_model.trim() } : {}),
+    ...(timeout_seconds !== undefined ? { timeout_seconds } : {}),
+    ...(decoded.is_default ? { is_default: true } : {})
+  };
+}
+
+async function loadAndroidBuiltinProfiles(): Promise<BuiltinModelRecord[]> {
+  if (cachedAndroidBuiltins !== undefined) return cachedAndroidBuiltins;
   try {
     const res = await fetch('./builtin-model.local.json');
     if (!res.ok) {
-      cachedAndroidBuiltin = null;
-      return null;
+      cachedAndroidBuiltins = [];
+      return [];
     }
     const obj = (await res.json()) as { v?: number; d?: string };
-    if (obj?.v !== 1 || typeof obj.d !== 'string') {
-      cachedAndroidBuiltin = null;
-      return null;
+    if ((obj?.v !== 1 && obj?.v !== 2) || typeof obj.d !== 'string') {
+      cachedAndroidBuiltins = [];
+      return [];
     }
     const bin = atob(obj.d);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i += 1) {
       bytes[i] = bin.charCodeAt(i) ^ ((0x5a + i * 17) & 0xff);
     }
-    const decoded = JSON.parse(new TextDecoder().decode(bytes)) as Partial<BuiltinModelRecord>;
-    if (!decoded.base_url || !decoded.model || !decoded.api_key) {
-      cachedAndroidBuiltin = null;
-      return null;
+    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as
+      | Partial<BuiltinModelRecord>
+      | { profiles?: Array<Partial<BuiltinModelRecord>> };
+    const rawList =
+      obj.v === 1
+        ? [parsed as Partial<BuiltinModelRecord>]
+        : Array.isArray(parsed)
+          ? parsed
+          : Array.isArray((parsed as { profiles?: unknown[] })?.profiles)
+            ? (parsed as { profiles: Array<Partial<BuiltinModelRecord>> }).profiles
+            : [];
+    const list: BuiltinModelRecord[] = [];
+    for (let i = 0; i < rawList.length; i += 1) {
+      const normalized = normalizeAndroidBuiltinEntry(rawList[i], i + 1);
+      if (normalized) list.push(normalized);
     }
-    cachedAndroidBuiltin = {
-      label: decoded.label || '内置体验模型',
-      provider: decoded.provider || 'openai_compatible',
-      base_url: decoded.base_url.replace(/\/+$/, ''),
-      model: decoded.model,
-      api_key: decoded.api_key
-    };
-    return cachedAndroidBuiltin;
+    cachedAndroidBuiltins = list;
+    return list;
   } catch {
-    cachedAndroidBuiltin = null;
-    return null;
+    cachedAndroidBuiltins = [];
+    return [];
   }
+}
+
+function resolveAndroidBuiltin(
+  profiles: BuiltinModelRecord[],
+  profileId?: string
+): BuiltinModelRecord | null {
+  if (profiles.length === 0) return null;
+  if (profileId) {
+    const hit = profiles.find((p) => p.id === profileId);
+    if (hit) return hit;
+  }
+  return profiles.find((p) => p.is_default) || profiles[0];
 }
 
 export async function getAndroidBuiltinModelStatus(): Promise<{
@@ -389,11 +443,28 @@ export async function getAndroidBuiltinModelStatus(): Promise<{
   provider: 'openai_compatible' | 'gemini' | 'anthropic' | null;
   model: string | null;
   active: boolean;
+  active_id: string | null;
+  profiles: Array<{
+    id: string;
+    label: string;
+    provider: 'openai_compatible' | 'gemini' | 'anthropic';
+    model: string;
+    active: boolean;
+  }>;
 }> {
-  const builtin = await loadAndroidBuiltinConfig();
-  if (!builtin) {
-    return { available: false, label: '', provider: null, model: null, active: false };
+  const profiles = await loadAndroidBuiltinProfiles();
+  if (profiles.length === 0) {
+    return {
+      available: false,
+      label: '',
+      provider: null,
+      model: null,
+      active: false,
+      active_id: null,
+      profiles: []
+    };
   }
+  const fallbackPrimary = resolveAndroidBuiltin(profiles)!;
   try {
     const rt = await getOrCreateAndroidEngineRuntime();
     const cur = (await rt.getModelConfig()) as {
@@ -402,38 +473,59 @@ export async function getAndroidBuiltinModelStatus(): Promise<{
       base_url?: string;
       model?: string;
     };
-    const active = Boolean(
-      cur?.has_api_key &&
-        cur.provider === builtin.provider &&
-        (cur.base_url || '').replace(/\/+$/, '') === builtin.base_url &&
-        cur.model === builtin.model
-    );
+    const activeEntry =
+      profiles.find(
+        (p) =>
+          Boolean(cur?.has_api_key) &&
+          cur.provider === p.provider &&
+          (cur.base_url || '').replace(/\/+$/, '') === p.base_url &&
+          cur.model === p.model
+      ) ?? null;
+    const primary = activeEntry || fallbackPrimary;
     return {
       available: true,
-      label: builtin.label,
-      provider: builtin.provider,
-      model: builtin.model,
-      active
+      label: primary.label,
+      provider: primary.provider,
+      model: primary.model,
+      active: Boolean(activeEntry),
+      active_id: activeEntry ? activeEntry.id : null,
+      profiles: profiles.map((p) => ({
+        id: p.id,
+        label: p.label,
+        provider: p.provider,
+        model: p.model,
+        active: activeEntry?.id === p.id
+      }))
     };
   } catch {
     return {
       available: true,
-      label: builtin.label,
-      provider: builtin.provider,
-      model: builtin.model,
-      active: false
+      label: fallbackPrimary.label,
+      provider: fallbackPrimary.provider,
+      model: fallbackPrimary.model,
+      active: false,
+      active_id: null,
+      profiles: profiles.map((p) => ({
+        id: p.id,
+        label: p.label,
+        provider: p.provider,
+        model: p.model,
+        active: false
+      }))
     };
   }
 }
 
-export async function activateAndroidBuiltinModel(): Promise<{
+export async function activateAndroidBuiltinModel(profileId?: string): Promise<{
   provider: 'openai_compatible' | 'gemini' | 'anthropic';
   base_url: string;
   model: string;
   has_api_key: boolean;
+  extractor_model?: string;
   timeout_seconds?: number;
 }> {
-  const builtin = await loadAndroidBuiltinConfig();
+  const profiles = await loadAndroidBuiltinProfiles();
+  const builtin = resolveAndroidBuiltin(profiles, profileId);
   if (!builtin) {
     throw new Error('此安装包未内置体验模型，请在「自定义 API」中填写你自己的接口。');
   }
@@ -442,12 +534,15 @@ export async function activateAndroidBuiltinModel(): Promise<{
     provider: builtin.provider,
     base_url: builtin.base_url,
     model: builtin.model,
-    api_key: builtin.api_key
+    api_key: builtin.api_key,
+    extractor_model: builtin.extractor_model ?? null,
+    ...(builtin.timeout_seconds !== undefined ? { timeout_seconds: builtin.timeout_seconds } : {})
   })) as {
     provider: 'openai_compatible' | 'gemini' | 'anthropic';
     base_url: string;
     model: string;
     has_api_key: boolean;
+    extractor_model?: string;
     timeout_seconds?: number;
   };
 }
@@ -469,13 +564,14 @@ export function getOrCreateAndroidEngineRuntime(): Promise<DynamicCodexRuntime> 
         }) => Promise<DynamicCodexRuntime>;
       };
       const sqlite = await createCapacitorSqliteDriver('xueluo_local');
+      androidSqliteSingleton = sqlite;
       const rt = await mod.createDevelopmentGameRuntime({
         sqlite,
         http: createCapacitorHttpTransport(),
         secrets: getAndroidSecretStoreSingleton(),
         storySource: createAndroidStorySourceLoader('./xueluo-story/')
       });
-      const builtin = await loadAndroidBuiltinConfig();
+      const builtin = resolveAndroidBuiltin(await loadAndroidBuiltinProfiles());
       if (builtin) {
         try {
           const cur = (await rt.getModelConfig()) as { has_api_key?: boolean };
@@ -484,7 +580,11 @@ export function getOrCreateAndroidEngineRuntime(): Promise<DynamicCodexRuntime> 
               provider: builtin.provider,
               base_url: builtin.base_url,
               model: builtin.model,
-              api_key: builtin.api_key
+              api_key: builtin.api_key,
+              extractor_model: builtin.extractor_model ?? null,
+              ...(builtin.timeout_seconds !== undefined
+                ? { timeout_seconds: builtin.timeout_seconds }
+                : {})
             });
           }
         } catch {

@@ -57,7 +57,8 @@ describe("R24 bounded fast forward", () => {
       const ended = await runtime.getPlayerState(start.campaign_id);
       expect(ended.scene_meta.time_of_day).toBe("夜里");
       expect(ended.allowed_commands).toContain("regenerate_latest");
-      expect(ended.response_point).toEqual(pending ? { type: "npc_question_pending", question } : { type: "free_action" });
+      expect(ended.response_point).toEqual(pending
+        ? { type: "npc_question_pending", question, asker_display_name: "守卫" } : { type: "free_action" });
       if (pending) expect(ended.allowed_commands).not.toContain("fast_forward");
       expect(ended.scene_meta.location_label).toBe(start.scene_meta.location_label);
       expect(ended.latest_blocks.map(({ text }) => text).join("\n")).toContain("街边的铺子熄了灯");
@@ -190,7 +191,7 @@ describe("R24 bounded fast forward", () => {
       }
       expect(turn).toMatchObject({ phase: "committed", error: null });
       const ended = await runtime.getPlayerState(start.campaign_id);
-      expect(ended.response_point).toEqual({ type: "npc_question_pending", question });
+      expect(ended.response_point).toEqual({ type: "npc_question_pending", question, asker_display_name: "守卫" });
       expect(ended.latest_blocks.map(block => block.text)).toEqual([lead, question]);
       expect(compareStoryMoments(getStoryMoment(await branch()), before)).toBe(minutes);
       expect(http.request).toHaveBeenCalledTimes(2);
@@ -232,7 +233,7 @@ describe("R24 bounded fast forward", () => {
         ({ phase }) => phase === "committed" || phase === "failed");
       expect(turn).toMatchObject({ phase: "committed", error: null });
       const current = await runtime.getPlayerState(intro.campaign_id);
-      expect(current.response_point).toEqual({ type: "npc_question_pending", question });
+      expect(current.response_point).toEqual({ type: "npc_question_pending", question, asker_display_name: "守卫" });
       expect(current.latest_blocks.map(block => block.text)).toEqual([label, question]);
       expect(JSON.stringify(current)).not.toContain(answered);
       expect(http.request).toHaveBeenCalledTimes(5);
@@ -302,7 +303,7 @@ describe("R24 bounded fast forward", () => {
         expect(current.state_version).toBe(start.state_version);
       } else {
         expect(turn.phase).toBe("committed");
-        expect(current.response_point).toEqual({ type: "npc_question_pending", question });
+        expect(current.response_point).toEqual({ type: "npc_question_pending", question, asker_display_name: "未知声源" });
         expect(current.latest_blocks.at(-1)?.text).toBe(question);
         expect(current.allowed_commands).not.toContain("fast_forward");
         const cid = start.campaign_id;

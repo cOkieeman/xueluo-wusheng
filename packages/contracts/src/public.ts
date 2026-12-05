@@ -24,9 +24,12 @@ export const PlayerStageSchema = z.strictObject({
   visibility_mode: VisibilitySchema,
 }).refine(stage => stage.character_asset_id === null || stage.visibility_mode === "face_to_face", "A face must be visible on stage");
 export const SceneMetaSchema = z.strictObject({ lunar_date: shortText, time_of_day: shortText, location_label: shortText });
+export const NpcQuestionResponsePointSchema = z.strictObject({
+  type: z.literal("npc_question_pending"), question: shortText, asker_display_name: shortText.optional(),
+});
 export const ResponsePointSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("free_action") }),
-  z.strictObject({ type: z.literal("npc_question_pending"), question: shortText }),
+  NpcQuestionResponsePointSchema,
   z.strictObject({ type: z.literal("decision_confirmation"), decision_id: id }),
   z.strictObject({ type: z.literal("continue_allowed") }),
   z.strictObject({ type: z.literal("ended_or_epilogue") }),
@@ -115,7 +118,7 @@ export const PlayerCommandSchema = z.discriminatedUnion("command_type", [
   z.strictObject({ ...envelope, command_type: z.literal("adopt_candidate"), payload: z.strictObject({ candidate_id: id }) }),
   z.strictObject({ ...envelope, command_type: z.literal("backtrack_to_turn"), payload: z.strictObject({ turn_id: id, label: shortText.optional() }) }),
   z.strictObject({ ...envelope, command_type: z.literal("activate_branch"), payload: z.strictObject({ branch_id: id }) }),
-  z.strictObject({ ...envelope, command_type: z.literal("fast_forward"), payload: z.strictObject({ minutes: positive }) }),
+  z.strictObject({ ...envelope, command_type: z.literal("fast_forward"), payload: z.strictObject({ minutes: positive, until: shortText.optional() }) }),
   z.strictObject({ ...envelope, command_type: z.literal("edit_fact"), payload: z.strictObject({ turn_id: id, block_id: id.optional(), text: shortText }) }),
   z.strictObject({ ...envelope, command_type: z.literal("revise_expression"), payload: z.strictObject({ turn_id: id, block_id: id.optional(), text: shortText }) }),
 ]);

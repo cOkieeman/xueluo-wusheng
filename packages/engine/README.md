@@ -30,11 +30,15 @@ const unsubscribe = game.subscribeEvents(state.campaign_id, state.event_cursor, 
 
 公开契约版本为 `0.3.0`。`listCampaigns()` 已按最近活动倒序排列，每项的 `updated_at` 是带毫秒的 UTC ISO 时间。重命名调用 `await game.renameCampaign(id, title)`，返回更新后的摘要。删除调用 `await game.deleteCampaign(id)`，首次成功返回 `{ deleted: true }`，目标已不存在时返回 `{ deleted: false }`。删除当前局后，宿主可解除该局订阅并重新读取列表。
 
-格式纠错在同一生成任务内自动执行一次。客户端可沿用同一回合订阅，按 `getTurn` 显示最终状态。第三方中转明确拒绝 JSON 输出参数时，引擎会在该端点和模型上回退到纯文本协议。
+同一生成任务最多执笔三次，每份正文最多提取三次。表单纠错沿用该稿，正文确实越界时才重新执笔。客户端沿用同一回合订阅，并按 `getTurn` 显示最终状态。每次提案拒绝的脱敏原因保存在本地 `xl_attempts.internal_reason`。第三方中转明确拒绝 JSON 输出参数时，引擎会在该端点和模型上回退到纯文本协议。
 
 ## 全故事回合
 
 日历随已采纳的事件推进。`scene_meta` 提供玩家当前可见的日期、时段和地点。实际获得 CG 的回合仍由 `cues` 提供图片、尺寸、方向与阅读锚点，展示后调用 `recordCgExposure`。对于没有背景资源的地点，`stage.background_asset_id` 为 `null`。
+
+- `fast_forward` 仍接受 `{ minutes }`，也可传 `{ minutes, until }`。目标交给主持判断，`minutes` 是玩家授权上限。实际到达停点或遇到新决定时，以回合提交后的 `scene_meta` 与 `response_point` 为准。
+- `npc_question_pending` 可附 `asker_display_name`。有值时用于显示该问句的公开称呼。缺省时可用「回复」等通用文案。舞台可见性描述玩家与林翩翩的接触，提问者以待答字段为准。
+- 正戏每轮加载通用 NPC 扮演与文风指导。当场参与或可能相遇时才加载对应人物章节。约定通过事件持久保存，跨场承接。Writer 的近期正文最多取 32 个已采用回合、约 16,000 字，人物知识与私记只在幕后上下文中使用。场外问答只检索所问的必要资料。
 
 离城或登船后，如快照出现 `pending_fate`，用其中的 `turn_id` 与 `decision_id` 及快照双版本发送 `allowed_commands` 中的代掷或报点命令。普通判定继续使用 `pending_decision`。结团宣布后，快照提供可选的 `ending.outcome`（`BE`、`NE`、`HE`、`PE`、`UNNAMED`、`OTHER`）与 `ending.phase`。和解阶段按待答问题接收玩家输入，后日谈按可用命令继续，到 `finished` 收束。结局旁白与问句都在公开正文流中。
 

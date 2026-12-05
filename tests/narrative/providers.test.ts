@@ -12,7 +12,7 @@ import { createModelService, ModelError } from "../../packages/engine/src/provid
 import { createStoryIndex, manualPath } from "../../packages/engine/src/retrieval/index.js";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { deferred, storySource } from "../support/game.js";
+import { deferred, expectPromptRepair, storySource } from "../support/game.js";
 import { createSqliteSandbox } from "../support/sqlite-sandbox.js";
 
 function secretStore(): SecretStore {
@@ -81,6 +81,48 @@ describe("BYOK requests over the injected local transport", () => {
     const capped = transport({choices:[{ finish_reason:"length", message:{ content:"{}" } }]});
     expect(await createModelService(capped,secretStore()).test(null,input)).toMatchObject({ok:false,error:{code:"GENERATION_FAILED"}});
   });
+  it("marks only long Anthropic systems as ephemeral without changing the original text", async () => {
+    const http = transport(envelopes.anthropic("OK"));
+    const service = createModelService(http, secretStore());
+    const settings = await service.save(config("anthropic"), null);
+    const short = "甲".repeat(2047);
+    const long = short + "乙";
+    await service.test(settings);
+    await service.generate(settings, short, "两个请求的用户文本相同");
+    await service.generate(settings, long, "两个请求的用户文本相同");
+    const [probe, small, large] = http.request.mock.calls.map(([req]) => JSON.parse(req.body!));
+    expect(probe.system).toBe("只回复 OK。");
+    expect(small.system).toBe(short);
+    expect(large.system).toEqual([{ type: "text", text: long, cache_control: { type: "ephemeral" } }]);
+    expect(large.messages).toEqual(small.messages);
+  });
+  it.each([
+    [400, { error: { message: "Unknown field: cache_control" } }],
+    [400, { error: { message: "Invalid type for 'system': expected a string, but got an array." } }],
+    [422, { detail: [{ type: "string_type", loc: ["body", "system"], msg: "Input should be a valid string" }] }],
+  ])("retries once for a %i proxy rejecting Anthropic prompt caching, then remembers by endpoint and model", async (status, body) => {
+    const ok = { status: 200, headers: {}, text: JSON.stringify(envelopes.anthropic("OK")) };
+    const http = { request: vi.fn(async (_req: HttpRequest) => ok)
+      .mockResolvedValueOnce({ status, headers: {}, text: JSON.stringify(body) }) };
+    const service = createModelService(http, secretStore());
+    const input = config("anthropic");
+    const settings = await service.save(input, null);
+    const system = "稳定原稿".repeat(800);
+    await expect(service.generate(settings, system, "首次")).resolves.toBe("OK");
+    await expect(service.generate(settings, system, "再次")).resolves.toBe("OK");
+    const other = await service.save({ ...input, model: "other-model" }, settings);
+    await expect(service.generate(other, system, "另一模型")).resolves.toBe("OK");
+    const requests = http.request.mock.calls.map(([req]) => JSON.parse(req.body!));
+    expect(requests.map(req => Array.isArray(req.system))).toEqual([true, false, false, true]);
+    expect(requests[1]).toEqual({ ...requests[0], system });
+  });
+  it.each([400, 429] as const)("does not retry a %i failure unrelated to Anthropic system format", async status => {
+    const http = transport({ error: { message: "Invalid model or quota" } }, status);
+    const service = createModelService(http, secretStore());
+    const settings = await service.save(config("anthropic"), null);
+    await expect(service.generate(settings, "甲".repeat(2048), "问题")).rejects.toMatchObject({ code: "GENERATION_FAILED" });
+    expect(http.request).toHaveBeenCalledTimes(1);
+  });
   it.each([
     ["openai_compatible", { choices: [{ finish_reason: "length", message: { content: "private model output" } }] }, "finish_reason=length"],
     ["gemini", { candidates: [{ finishReason: "UPSTREAM_PRIVATE_STOP", content: { parts: [] } }] }, "finishReason=other"],
@@ -111,6 +153,27 @@ describe("BYOK requests over the injected local transport", () => {
     if (provider === "openai_compatible") expect(generation.response_format).toEqual({ type:"json_object" });
     else if (provider === "gemini") expect(generation.generationConfig.responseMimeType).toBe("application/json");
     else expect(generation.response_format ?? generation.generationConfig).toBeUndefined();
+  });
+  it.each([
+    ["anthropic", "https://api.minimaxi.com/anthropic/v1", "MiniMax-M4", true],
+    ["anthropic", "https://api.minimax.cn/anthropic/v1", "MiniMax-M4", true],
+    ["anthropic", "https://api.minimax.io/anthropic/v1", "claude-example", false],
+    ["anthropic", "https://example.test", "MiniMax-M4", false],
+    ["openai_compatible", "https://api.minimaxi.com/v1", "MiniMax-M4", false],
+  ] as const)("scopes M4 effort to native Anthropic model calls (%s, %s, %s)", async (provider, base_url, model, tuned) => {
+    const http = transport(envelopes[provider]("OK"));
+    const service = createModelService(http, secretStore());
+    const settings = await service.save({ ...config(provider), base_url, model }, null);
+    await service.test(settings);
+    await service.generate(settings, "正文", "玩家输入", undefined, "json", "writer");
+    await service.generate(settings, "提取", "正文", undefined, "json", "extractor");
+    const [probe, ...storyCalls] = http.request.mock.calls.map(([req]) => JSON.parse(req.body!));
+    expect(probe.output_config).toBeUndefined();
+    for (const storyCall of storyCalls) {
+      expect(storyCall.output_config).toEqual(tuned ? { effort: "low" } : undefined);
+      expect(storyCall.max_tokens).toBe(4096);
+      expect(storyCall.thinking).toBeUndefined();
+    }
   });
   it.each([
     ["openai_compatible","response_format","Unsupported parameter: response_format."],
@@ -284,8 +347,8 @@ describe("model proposal parsing", () => {
     const [writer, first, retry] = outboundMessages(http);
     expect([writer!, first!, retry!].map(stage)).toEqual(["【正文生成】", "【协议提取】", "【协议提取】"]);
     expect(JSON.parse(first![1]!.content).blocks).toEqual(blocks);
-    expect(first![1]!.content).toBe(retry![1]!.content);
-    expect(retry![0]!.content).toContain(first![0]!.content);
+    expectPromptRepair(first![1]!.content, retry![1]!.content);
+    expect(retry![0]!.content).toBe(first![0]!.content);
   });
 
   it("rejects blocks added by the extractor and retries with the same writer text", async () => {
@@ -300,7 +363,7 @@ describe("model proposal parsing", () => {
     await expect(narrator.propose(ctx)).resolves.toEqual(sourced);
     const outbound = outboundMessages(http);
     expect(outbound.map(stage)).toEqual(["【正文生成】", "【协议提取】", "【协议提取】"]);
-    expect(outbound[2]![1]!.content).toBe(outbound[1]![1]!.content);
+    expectPromptRepair(outbound[1]![1]!.content, outbound[2]![1]!.content);
     expect(JSON.stringify(outbound)).not.toContain(changed);
     expect(record).toHaveBeenCalledWith(ctx, expect.stringContaining("attempts to replace blocks"));
   });
@@ -490,10 +553,10 @@ describe("model proposal parsing", () => {
     expect(record.mock.calls.map(([,reason]) => reason)).toEqual([privateRule,"proposal response_point.question is blank"]);
     const outbound = outboundMessages(http);
     expect(outbound.map(stage)).toEqual(["【正文生成】", "【协议提取】", "【正文生成】", "【协议提取】", "【协议提取】"]);
-    expect(outbound[2]![0]!.content).toContain("林翩翩此刻没有可见可闻的接触");
-    expect(outbound[4]![0]!.content).toContain("用非空 question 概括现场的问题");
-    expect(outbound[2]![1]!.content).toBe(outbound[0]![1]!.content);
-    expect(outbound[4]![1]!.content).toBe(outbound[3]![1]!.content);
+    expect(expectPromptRepair(outbound[0]![1]!.content, outbound[2]![1]!.content)).toContain("林翩翩此刻没有可见可闻的接触");
+    expect(expectPromptRepair(outbound[3]![1]!.content, outbound[4]![1]!.content)).toContain("用非空 question 概括现场的问题");
+    expect(outbound[2]![0]!.content).toBe(outbound[0]![0]!.content);
+    expect(outbound[4]![0]!.content).toBe(outbound[3]![0]!.content);
     expect(JSON.parse(outbound[1]![1]!.content).blocks).toEqual(JSON.parse(draft).blocks);
     expect(JSON.parse(outbound[3]![1]!.content).blocks).toEqual(blocks);
     expect(JSON.stringify(outbound)).not.toContain(privateRule);

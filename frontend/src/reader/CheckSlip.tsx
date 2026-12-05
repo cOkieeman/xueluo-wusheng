@@ -112,16 +112,25 @@ export function CheckSlip({
       </div>
 
       {!isResolved && (
-        <div className="check-stakes-grid">
-          <div className="check-stake-item">
-            <span className="check-stake-label">成</span>
-            {decision.success_stakes}
+        <>
+          <div className="check-stakes-grid">
+            <div className="check-stake-item">
+              <span className="check-stake-label">成</span>
+              {decision.success_stakes}
+            </div>
+            <div className="check-stake-item">
+              <span className="check-stake-label">败</span>
+              {decision.failure_stakes}
+            </div>
           </div>
-          <div className="check-stake-item">
-            <span className="check-stake-label">败</span>
-            {decision.failure_stakes}
-          </div>
-        </div>
+          {interactive && (
+            <div className="check-rule-hint">
+              {isTutorial
+                ? '教学说明：掷 1 颗 20 面骰，点数 + 加值 ≥ 难度即成功；可请主持代掷示范、自行报点，或换个办法。'
+                : '规则：掷 1 颗 20 面骰，点数 + 加值 ≥ 难度即成；可请主持代掷、自掷报点，或「换个办法」收回打算。'}
+            </div>
+          )}
+        </>
       )}
 
       {isResolved && decision.raw_roll !== null && decision.total !== null && (

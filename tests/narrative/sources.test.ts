@@ -7,6 +7,7 @@ import { buildStoryContext, createFixedNarrator, validateProposal } from "../../
 import { buildTurnPreset } from "../../packages/engine/src/narrative/turn-preset.js";
 import { charactersPath, createStoryIndex, manualPath, originalPath, sourceInventory, storyVersion } from "../../packages/engine/src/retrieval/index.js";
 import { eventChapters, locationChapters } from "../../packages/engine/src/retrieval/scene-chapters.js";
+import { npcGuidance } from "../../packages/engine/src/retrieval/story-guidance.js";
 import { calendarFor, storyMoment } from "../../packages/engine/src/domain/calendar.js";
 
 const root = resolve("哀鸿·雪落无声_v20.0");
@@ -59,7 +60,51 @@ describe("v20.0 author materials", () => {
     expect(JSON.stringify(trace)).not.toContain("当条ai主持人回复就收在那里");
     expect(extractor.context.source_refs).toEqual(trace.sources.map(source => source.ref));
     expect(JSON.stringify(extractor.context)).not.toMatch(/当条ai主持人回复就收在那里|玩家公屏的上一句|隔离测试的私有角色推测/u);
-    expect(writer.user).not.toContain("隔离测试的私有角色推测");
+    expect(JSON.parse(writer.user).幕后人物记忆).toMatchObject({ 她的心境: ["隔离测试的私有角色推测"] });
+  });
+  it("keeps the full standing prefix byte-identical when the same scene gains history and a turn-specific source", async () => {
+    const index = createStoryIndex({ readText });
+    const first = context("S02");
+    first.state = { ...first.state, relationships: "offered",
+      calendar: { ...calendarFor(first.state), clock: storyMoment(2, 11, 14) } };
+    first.command = { ...first.command, command_type: "player_action", payload: { text: "我听她说。" } };
+    first.history = [{ block_id: "one", turn_id: "t", candidate_id: "c", kind: "narration", seq: 0, text: "她把茶碗搁下。" }];
+    const second: StoryContext = {
+      ...first,
+      state: { ...first.state, calendar: { ...calendarFor(first.state), clock: storyMoment(2, 11, 14.5) } },
+      history: [...first.history, { ...first.history[0]!, block_id: "two", seq: 1, text: "门外有一声咳嗽。" }],
+      command: { ...first.command, command_type: "player_action", payload: { text: "我记得你为我送粥。" } },
+    };
+    const a = await buildStoryContext(index, first);
+    const b = await buildStoryContext(index, second);
+    expect(Buffer.from(b.writer.system)).toEqual(Buffer.from(a.writer.system));
+    expect(a.writer.system.length).toBeGreaterThan(11_000);
+    const cutoff = a.writer.user.indexOf('],"当前场景"');
+    expect(cutoff).toBeGreaterThan(4096);
+    expect(Buffer.from(b.writer.user).subarray(0, Buffer.byteLength(a.writer.user.slice(0, cutoff))))
+      .toEqual(Buffer.from(a.writer.user.slice(0, cutoff)));
+    const newer = JSON.parse(b.writer.user);
+    expect(newer.当前场景.时刻).toBe("14:30");
+    expect(Object.keys(newer).at(-1)).toBe("本轮输入");
+    expect(newer.本轮参考).toEqual(expect.arrayContaining([expect.objectContaining({ 篇目: expect.stringContaining("四 R1") })]));
+    expect(b.extractor.system).toBe(a.extractor.system);
+    const ooc = await buildStoryContext(index, { ...second,
+      command: { ...second.command, command_type: "ooc_question", payload: { text: "附近能看见什么？" } },
+    });
+    expect(ooc.writer.system).not.toContain("常驻原稿指导");
+    expect(ooc.writer.system.length).toBeLessThan(2048);
+    expect(ooc.trace.sources).toEqual([]);
+  });
+  it("counts standing system materials toward the total prompt limit", async () => {
+    const index = createStoryIndex({ readText });
+    const section = index.section.bind(index);
+    vi.spyOn(index, "section").mockImplementation(async (path, name) => {
+      const source = await section(path, name);
+      return name.startsWith("1.6 ") ? { ...source, text: "甲".repeat(96_000) } : source;
+    });
+    await expect(buildStoryContext(index, context("S01"))).rejects.toMatchObject({
+      code: "GENERATION_FAILED", internalReason: "narrative request exceeds context size limit",
+    });
   });
   it("loads the author's full R1 question on a relevant memory and retains a pending real question", async () => {
     const ctx = context("S02");
@@ -73,26 +118,26 @@ describe("v20.0 author materials", () => {
   it("resolves every hard-coded chapter against v20.0, including simultaneous retrieval conditions", async () => {
     const index = createStoryIndex({ readText });
     const lookup = vi.spyOn(index, "section");
-    const common = [
-      [manualPath, "1.1 玩家授权与NPC行动"], [manualPath, "1.2 事实与知识"],
-      [manualPath, "2.2 一颗骰子，两种结果"],
-    ];
     const gate = context("S01");
     gate.command = { ...gate.command, command_type: "ooc_question", payload: { text: "偷听要如何判定？请查原作条目 #112919。" } };
     await buildStoryContext(index, gate);
-    expect(lookup.mock.calls).toEqual([...common,
-      [manualPath, "第二段 前面两人说话"], [manualPath, "第三段 偷听教学"], [manualPath, "按需查阅原作"],
-    ]);
+    expect(lookup.mock.calls).toEqual([[manualPath, "2.2 一颗骰子，两种结果"]]);
 
     const talk = context("S02");
     talk.command = { ...talk.command, command_type: "player_action", payload: {
       text: "我记得你为我送粥，我喜欢你。我盼你停手，想和你一起活下去。我觉得你本来就值得敬重。这需要判定吗？",
     } };
-    const courtyard = [...common, [charactersPath, "一 1649年的起点"], [charactersPath, "表达、停点和再接话"],
-      [charactersPath, "三、气口：在哪里把这一轮交给玩家"], [charactersPath, "ref-continuity"],
+    const courtyard = [
+      [manualPath, "1.1 玩家授权与NPC行动"], [manualPath, "1.2 事实与知识"],
+      [manualPath, "1.6 每个人都在过自己的日子（**而他们会防着你**）"],
+      ...npcGuidance.map(title => [charactersPath, title]),
+      [manualPath, "2.3 难度怎么定，什么时候才掷"], [manualPath, "2.2 一颗骰子，两种结果"],
+      [manualPath, "4.2 林翩翩"], [charactersPath, "一 1649年的起点"], [charactersPath, "二 判断这句话触到哪里"],
+      [charactersPath, "三 从她眼下的心情接话"], [charactersPath, "ref-continuity"],
+      [charactersPath, "五、林翩翩：把实时变化写成眼前的人"],
       [manualPath, "6.2 人物意愿与外部可行性"], [manualPath, "6.3 关键交谈怎样继续"],
       [charactersPath, "ref-r1"], [charactersPath, "ref-r2"],
-      [charactersPath, "ref-r3"], [charactersPath, "ref-r4"], [charactersPath, "ref-r42"],
+      [charactersPath, "ref-r4"], [charactersPath, "ref-r42"],
       [charactersPath, "ref-r6"],
     ];
     lookup.mockClear();
@@ -175,7 +220,8 @@ describe("v20.0 author materials", () => {
     expect(prompt.writer.user).toContain("需要问名字或来历，直接把问话交给知宥答");
     expect(prompt.trace.sources.map(({ ref }) => ref)).not.toContain(manualPath + "#5.2 转送、观察与城中住宿");
     expect(track).not.toHaveBeenCalledWith(originalPath);
-    expect(track).not.toHaveBeenCalledWith(charactersPath);
+    expect(track).toHaveBeenCalledWith(charactersPath);
+    expect(prompt.trace.sources.map(({ ref }) => ref)).not.toContain(charactersPath + "#一 1649年的起点");
   });
 
   it("retains the gate source while answering and provides exact transfer events on authorized movement", async () => {

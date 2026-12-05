@@ -1867,10 +1867,18 @@ export class FixtureReplayRuntime implements GameRuntimePort {
   }
 
   async getBuiltinModelStatus(): Promise<BuiltinModelStatus> {
-    return { available: false, label: '', provider: null, model: null, active: false };
+    return {
+      available: false,
+      label: '',
+      provider: null,
+      model: null,
+      active: false,
+      active_id: null,
+      profiles: []
+    };
   }
 
-  async activateBuiltinModel(): Promise<PublicModelConfig> {
+  async activateBuiltinModel(_profileId?: string): Promise<PublicModelConfig> {
     return this.getModelConfig();
   }
 

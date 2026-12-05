@@ -368,7 +368,7 @@ export function MobileShell({ session }: MobileShellProps) {
               onSend={() => void session.sendInput()}
               onQuickAction={(text) => void session.sendQuickAction(text)}
               onContinue={() => void session.dispatchCommand('continue_narration')}
-              onFastForward={(minutes) => void session.fastForward(minutes)}
+              onFastForward={(minutes, until) => void session.fastForward(minutes, until)}
               onRegenerate={() => void session.dispatchCommand('regenerate_latest')}
               onStop={() => void session.dispatchCommand('stop_generation')}
               onOpenStatus={() => setStatusOpen(true)}

@@ -406,6 +406,16 @@
   color: var(--ink-secondary);
 }
 
+.check-rule-hint {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: var(--bg-paper);
+  border: 1px dashed var(--hairline-strong);
+}
+
 .check-actions {
   display: flex;
   flex-wrap: wrap;
@@ -439,7 +449,7 @@
   outline: none;
 }
 
-/* First-check Specialty Picker (§0.3) */
+/* First-check Specialty Picker (§0.3 + §0.4 dice rule primer) */
 .specialty-panel {
   padding: 20px;
   border-radius: var(--radius-panel);
@@ -448,6 +458,36 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.specialty-rule-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 13px;
+  border-radius: var(--radius-control);
+  background: var(--brass-soft);
+  border: 1px solid var(--brass-border);
+}
+
+.specialty-rule-badge {
+  align-self: flex-start;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--brass);
+}
+
+.specialty-rule-text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--ink-body);
+}
+
+.specialty-rule-text strong {
+  color: var(--ink-primary);
+  font-weight: 600;
 }
 
 .specialty-quote {
@@ -874,6 +914,21 @@
     height: 26px;
     padding: 0 8px;
     font-size: 12px;
+  }
+  .specialty-rule-box {
+    padding: 8px 10px;
+    gap: 4px;
+  }
+  .specialty-rule-badge {
+    font-size: 10.5px;
+  }
+  .specialty-rule-text {
+    font-size: 11.5px;
+    line-height: 1.55;
+  }
+  .check-rule-hint {
+    font-size: 11px;
+    padding: 6px 8px;
   }
   .specialty-quote {
     font-size: 13px;

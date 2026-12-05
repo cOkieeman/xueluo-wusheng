@@ -4,7 +4,7 @@ import type { NarrativeProposal, WorldState } from "@xueluo/contracts/internal";
 import { createGameRuntime } from "@xueluo/engine";
 import { internalFixtures } from "../../packages/contracts/src/fixtures/internal.js";
 import { createFixtureRuntime } from "../../packages/engine/src/runtime/testing.js";
-import { deferred, memorySecrets, storySource, submit, waitState, waitTurn } from "../support/game.js";
+import { deferred, expectPromptRepair, memorySecrets, storySource, submit, waitState, waitTurn } from "../support/game.js";
 import { createSqliteSandbox } from "../support/sqlite-sandbox.js";
 
 let db: Awaited<ReturnType<typeof createSqliteSandbox>>;
@@ -85,13 +85,13 @@ it("retries a structurally invalid guard contact but accepts the extractor's rep
   const turn = await run.terminal(turnId);
   expect(turn).toMatchObject({phase:"committed",error:null});
   expect(run.prompts).toHaveLength(3);
-  expect(new Set(run.prompts.slice(1).map(p => p.user)).size).toBe(1);
-  const [, originalPrompt, contactRepair] = run.prompts.map(p => p.system);
-  expect(contactRepair!.replace(originalPrompt!,"")).toMatch(/scene_contact|接触|会面|相见|可见性/u);
+  expect(run.prompts[2]!.system).toBe(run.prompts[1]!.system);
+  const contactRepair = expectPromptRepair(run.prompts[1]!.user, run.prompts[2]!.user);
+  expect(contactRepair).toMatch(/scene_contact|接触|会面|相见|可见性/u);
   expect(contactRepair).not.toContain(rejectedMarker);
   const after = await run.game.getPlayerState(run.cid);
   expect(after.turn_id).toBe(turnId);
-  expect(after.response_point).toEqual(rephrasedQuestion.response_point);
+  expect(after.response_point).toEqual({ ...rephrasedQuestion.response_point, asker_display_name: "守卫" });
   expect(after.stage.visibility_mode).toBe("offstage");
   expect(after.scene_meta.location_label).toBe(run.before.scene_meta.location_label);
   expect(after.latest_blocks.at(-2)).toMatchObject({kind:"dialogue",text:question,speaker:{speaker_id:"guard"}});
@@ -151,7 +151,7 @@ it("keeps a semantic pending point in S03 after another line, without inventing 
   expect(await run.terminal(turnId)).toMatchObject({ phase: "committed", error: null });
   expect(run.prompts).toHaveLength(2);
   const after = await run.game.getPlayerState(run.cid);
-  expect(after.response_point).toEqual({ type: "npc_question_pending", question: heard });
+  expect(after.response_point).toEqual({ type: "npc_question_pending", question: heard, asker_display_name: "未知声源" });
   expect(after.stage).toMatchObject({ visibility_mode: "unknown_voice", character_asset_id: null });
   expect(after.latest_blocks.slice(-2)).toEqual([heard, followUp].map(text => expect.objectContaining({
     text, speaker: { display_name: "未知声源", identity_confirmed: false },
@@ -168,7 +168,7 @@ it.each(["player_agency", "unauthorized_transition"] as const)(
   expect(turn).toMatchObject({ phase: "committed", error: null });
   expect(run.prompts).toHaveLength(4);
   expect(run.prompts[2]!.system).toMatch(/^【正文生成】/u);
-  expect(run.prompts[2]!.system).toMatch(/替知宥作答|未经授权换了地点/u);
+  expect(expectPromptRepair(run.prompts[0]!.user, run.prompts[2]!.user)).toMatch(/替知宥作答|未经授权换了地点/u);
   const state = await run.game.getPlayerState(run.cid);
   expect(JSON.stringify({ state, turn })).not.toMatch(/未采用的试写片段|writer_issue|unauthorized_transition|player_agency/u);
 });
@@ -193,7 +193,7 @@ it.each([
   const turnId = await run.start();
   expect(await run.terminal(turnId)).toMatchObject({ phase: "committed", error: null });
   expect(run.prompts).toHaveLength(3);
-  expect(run.prompts[2]!.user).toEqual(run.prompts[1]!.user);
+  expect(expectPromptRepair(run.prompts[1]!.user, run.prompts[2]!.user)).toContain(field);
   const [attempt] = await run.attempts(turnId);
   expect(attempt?.reason).toBe(`proposal ${event.type} is missing ${field}`);
 });
@@ -223,7 +223,7 @@ it.each(["explicit quote", "reference with duplicate event"] as const)("commits 
   expect(run.prompts).toHaveLength(2);
   const state = await run.game.getPlayerState(run.cid);
   expect(state.latest_blocks.at(-1)?.text).toBe(text);
-  expect(state.response_point).toEqual({ type: "npc_question_pending", question: text });
+  expect(state.response_point).toEqual({ type: "npc_question_pending", question: text, asker_display_name: "守卫" });
   const recorded = await run.sqlite.query<{ type: string }>(
     "SELECT json_extract(payload, '$.event.type') type FROM xl_events WHERE campaign_id=? AND json_extract(payload, '$.turn_id')=?", [run.cid, turnId]);
   expect(recorded).toEqual([{ type: "response_point_set" }]);
@@ -252,7 +252,7 @@ it.each([
   expect(await run.terminal(turnId)).toMatchObject({ phase: "committed", error: null });
   expect(run.prompts).toHaveLength(2);
   const state = await run.game.getPlayerState(run.cid);
-  expect(state.response_point).toEqual({ type: "npc_question_pending", question: text });
+  expect(state.response_point).toEqual({ type: "npc_question_pending", question: text, asker_display_name: "守卫" });
   expect(state.latest_blocks.at(-1)).toMatchObject({ kind: "dialogue", text });
   const ledger = await run.sqlite.query<{ type: string }>(
     "SELECT json_extract(payload, '$.event.type') AS type FROM xl_events WHERE json_extract(payload, '$.turn_id') = ? ORDER BY rowid", [turnId]);
@@ -274,7 +274,8 @@ it("retains natural compound guard questions with no intervening action", async 
   const run = await open([{ blocks }, { events: [], response_point: questionReference }]);
   const turnId = await run.start("走上前去");
   expect(await run.terminal(turnId)).toMatchObject({ phase: "committed", error: null });
-  expect((await run.game.getPlayerState(run.cid)).response_point).toEqual({ type: "npc_question_pending", question: blocks[0]!.text });
+  expect((await run.game.getPlayerState(run.cid)).response_point)
+    .toEqual({ type: "npc_question_pending", question: blocks[0]!.text, asker_display_name: "守卫" });
   expect(JSON.parse(run.prompts[1]!.user).blocks).toEqual(blocks);
 });
 
@@ -318,7 +319,7 @@ it("copies an explicit final dialogue reference to the canonical question before
   expect(run.prompts).toHaveLength(2);
   expect(run.prompts[1]?.system).toContain('"question_from":"last_dialogue"');
   const state = await run.game.getPlayerState(run.cid);
-  expect(state.response_point).toEqual({ type: "npc_question_pending", question });
+  expect(state.response_point).toEqual({ type: "npc_question_pending", question, asker_display_name: "守卫" });
   expect(JSON.stringify({ state, turn })).not.toMatch(/question_from|last_dialogue/u);
 });
 
@@ -335,7 +336,7 @@ it("preserves a harmless formatted reply, extracting the guard's question withou
   expect(await run.terminal(turnId)).toMatchObject({ phase: "committed", error: null });
   expect(run.prompts).toHaveLength(2);
   const state = await run.game.getPlayerState(run.cid);
-  expect(state.response_point).toEqual({ type: "npc_question_pending", question: spoken });
+  expect(state.response_point).toEqual({ type: "npc_question_pending", question: spoken, asker_display_name: "守卫" });
   expect(state.latest_blocks.slice(-2).map(block => block.text)).toEqual([spoken, idle]);
   expect(await run.sqlite.query("SELECT json_extract(payload, '$.event.type') AS type FROM xl_events WHERE json_extract(payload, '$.turn_id') = ?", [turnId]))
     .toEqual([{ type: "response_point_set" }]);
@@ -429,7 +430,7 @@ it("repairs an absent speaker rejected during block projection before her dialog
   expect(attempts).toHaveLength(1);
   expect(attempts[0]).toMatchObject({status:"succeeded",reason:expect.stringContaining("Absent character speech")});
   const latest = await run.game.getPlayerState(run.cid);
-  expect(latest.response_point).toEqual({type:"npc_question_pending",question});
+  expect(latest.response_point).toEqual({type:"npc_question_pending",question,asker_display_name:"守卫"});
   expect(latest.latest_blocks.filter(b => b.kind === "dialogue")).toEqual([
     expect.objectContaining({text:question,speaker:expect.objectContaining({speaker_id:"guard"})}),
   ]);
@@ -449,7 +450,7 @@ it.each(["body", "response_point"] as const)("routes a private %s leak to its ow
   expect(run.prompts).toHaveLength(scope === "body" ? 4 : 3);
   expect(run.prompts[2]!.system).toMatch(scope === "body" ? /^【正文生成】/u : /^【协议提取】/u);
   const state = await run.game.getPlayerState(run.cid);
-  expect(state.response_point).toEqual(rephrasedQuestion.response_point);
+  expect(state.response_point).toEqual({ ...rephrasedQuestion.response_point, asker_display_name: "守卫" });
   expect(JSON.stringify({ state, turn })).not.toContain(privateText);
 });
 
